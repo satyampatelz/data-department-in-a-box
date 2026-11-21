@@ -1,0 +1,129 @@
+# Tests for the Safai Agent. Run: python tests/test_cleaner.py
+# No extra library needed, plain Python only.
+import os
+import sys
+
+# Project root is one folder above this file.
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)
+
+from agents.cleaner import SafaiAgent
+from utils.file_reader import read_file
+from utils.schema import map_columns
+
+DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
+
+
+def load_cleaned():
+    # Read the demo file and run the cleaner once. Every test uses this.
+    agent = SafaiAgent()
+    result = agent.clean(read_file(DEMO)["main"])
+    return result
+
+
+def test_duplicates_removed():
+    # 12 duplicate bills are planted. All 12 must go, nothing else.
+    result = load_cleaned()
+    assert result["profile"]["duplicates_removed"] == 12, \
+        f"expected 12 duplicates removed, got {result['profile']['duplicates_removed']}"
+    # Rows out = rows in - 12 duplicates - 8 no-amount - 1 Total row.
+    assert result["profile"]["rows_out"] == result["profile"]["rows_in"] - 21, \
+        "row count does not add up"
+
+
+def test_city_merges():
+    # Patna in 6 forms, Gaya in 3, Muzaffarpur in 4. All become one name each.
+    result = load_cleaned()
+    cities = set(result["cleaned"]["city"])
+    assert cities == {"Patna", "Gaya", "Muzaffarpur", "Unknown"}, \
+        f"cities after cleaning: {cities}"
+    for bad in ["PATNA", "patna", "पटना", "Patn a", "GAYA", "MUZAFFARPUR",
+                "मुजफ्फरपुर", "gaya "]:
+        assert bad not in cities, f"spelling {bad!r} was not merged"
+
+
+def test_ambiguous_dates_flagged():
+    # 3 dates can be read two ways (05/06/2026 etc). All 3 must be flagged.
+    result = load_cleaned()
+    flagged = [str(v) for _idx, v in result["ambiguous_dates"]]
+    for planted in ["05/06/2026", "03/04/2026", "07/08/2026"]:
+        assert planted in flagged, f"ambiguous date {planted} was not flagged"
+    assert len(result["ambiguous_dates"]) >= 3, "no ambiguous dates flagged"
+
+
+def test_missing_amounts_excluded():
+    # 8 rows have no amount. They are excluded and counted, never filled with 0.
+    result = load_cleaned()
+    assert result["profile"]["missing_amount_excluded"] == 8, \
+        f"expected 8 missing amounts, got {result['profile']['missing_amount_excluded']}"
+    assert result["cleaned"]["amount"].isna().sum() == 0, \
+        "cleaned data still has missing amounts"
+    # The audit log must say 8 rows were excluded.
+    entries = [e for e in result["audit"] if e["what"] == "Excluded rows with no amount"]
+    assert entries and int(entries[0]["rows_affected"]) == 8, "audit log misses the 8 rows"
+
+
+def test_audit_log_complete():
+    # Every audit entry must have all 9 fields, and the big changes must be logged.
+    result = load_cleaned()
+    fields = {"when", "who", "what", "where", "old_value", "new_value",
+              "why", "confidence", "rows_affected"}
+    for entry in result["audit"]:
+        assert set(entry.keys()) == fields, f"audit entry missing fields: {entry}"
+    whats = [e["what"] for e in result["audit"]]
+    for needed in ["Removed duplicate bills", "Merged name spelling",
+                   "Excluded rows with no amount", "Removed file Total row"]:
+        assert needed in whats, f"audit log has no entry for: {needed}"
+
+
+def test_file_total_row_kept_aside():
+    # The file's wrong Total row (Rs 8,45,000) is kept aside for the Checker.
+    result = load_cleaned()
+    assert result["file_total"] == 845000, \
+        f"file Total row said {result['file_total']}, expected 845000"
+    assert "TOTAL" not in set(result["cleaned"]["product"]), \
+        "Total row leaked into the cleaned data"
+
+
+def test_schema_messy_headers():
+    # Hindi headers, English headers and typos must all map to the right role.
+    # One column per role: two columns meaning "amount" cannot both take it.
+    mapping, _maybe, _unknown = map_columns(
+        ["seles", "quntity", "Bill No.", "  city  ", "tarikh", "prce", "custmer"])
+    assert mapping["seles"] == "amount", "typo 'seles' did not map to amount"
+    assert mapping["quntity"] == "quantity", "typo 'quntity' did not map"
+    assert mapping["Bill No."] == "bill_no", "'Bill No.' did not map"
+    assert mapping["  city  "] == "city", "spaced header did not map"
+    assert mapping["tarikh"] == "date", "Hindi 'tarikh' did not map to date"
+    assert mapping["prce"] == "unit_price", "typo 'prce' did not map to price"
+    assert mapping["custmer"] == "customer", "typo 'custmer' did not map"
+    # Hindi "sales" and "Amt (Rs)" also mean amount, checked on their own.
+    assert map_columns(["बिक्री"])[0]["बिक्री"] == "amount", \
+        "Hindi header did not map"
+    assert map_columns(["Amt (Rs)"])[0]["Amt (Rs)"] == "amount", \
+        "'Amt (Rs)' did not map to amount"
+
+
+def test_demo_has_multi_item_bills():
+    # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
+    result = load_cleaned()
+    bills = result["cleaned"]["Bill No"] if "Bill No" in result["cleaned"] else result["cleaned"]["bill_no"]
+    multi = bills.duplicated(keep=False).sum()
+    assert multi > 100, f"only {multi} rows are in multi-item bills"
+
+
+if __name__ == "__main__":
+    tests = [test_duplicates_removed, test_city_merges,
+             test_ambiguous_dates_flagged, test_missing_amounts_excluded,
+             test_audit_log_complete, test_file_total_row_kept_aside,
+             test_schema_messy_headers, test_demo_has_multi_item_bills]
+    failed = 0
+    for test in tests:
+        try:
+            test()
+            print(f"PASS: {test.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL: {test.__name__} — {e}")
+    print(f"\n{len(tests) - failed}/{len(tests)} tests passed.")
+    sys.exit(1 if failed else 0)

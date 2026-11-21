@@ -1,0 +1,12 @@
+pandas
+openpyxl
+xlrd
+rapidfuzz
+streamlit
+plotly
+matplotlib
+scikit-learn
+lightgbm
+mlxtend
+statsmodels
+google-genai

@@ -1,0 +1,251 @@
+# Tests for the ML piece (forecast, anomaly, basket).
+# Run: python tests/test_ml.py
+# No extra library needed, plain Python only.
+import datetime
+import os
+import sys
+
+# Project root is one folder above this file.
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)
+
+import pandas as pd
+
+from agents.analyst import HisaabAgent
+from agents.cleaner import SafaiAgent
+from ml.anomaly import detect_anomalies
+from ml.basket import basket_analysis
+from ml.forecast import (HONESTY_LINE, forecast_product_units,
+                         forecast_sales, forecast_series,
+                         forecast_top_products)
+from utils.file_reader import read_file
+
+DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
+
+_CACHE = {}
+
+
+def load_demo():
+    # Read the demo file, clean it with Safai. Done once, every test uses it.
+    if "demo" not in _CACHE:
+        data = read_file(DEMO)
+        clean = SafaiAgent().clean(data["main"])["cleaned"]
+        stock = None
+        for name, sheet in data["sheets"].items():
+            if "stock" in name.lower():
+                stock = sheet
+        _CACHE["demo"] = (clean, stock)
+    return _CACHE["demo"]
+
+
+def _small_frame(days=20, start=datetime.date(2026, 11, 1), amount=500.0):
+    # A tiny shop file: one product, one city, a few days of steady sales.
+    rows = []
+    for i in range(days):
+        day = start + datetime.timedelta(days=i)
+        rows.append({"date": pd.Timestamp(day), "product": "Atta 10kg",
+                     "city": "Patna", "amount": amount, "quantity": 1,
+                     "bill_no": f"B{i + 1}"})
+    return pd.DataFrame(rows)
+
+
+def test_forecast_holdout_and_rupee_scores():
+    # (a) The forecast is tested on the most recent days only (time-based
+    # holdout, never a random split), and the error is reported in rupees.
+    clean, _ = load_demo()
+    result = forecast_sales(clean)
+    assert result["status"] == "ok", f"forecast failed: {result}"
+    # The holdout is the last 14 days, ending on the last day of the data.
+    assert result["holdout_days"] == 14, result["holdout_days"]
+    assert result["holdout_to"] == "2026-11-30", result["holdout_to"]
+    assert result["holdout_from"] == "2026-11-17", result["holdout_from"]
+    # MAPE in % and MAE in rupees, both on the holdout.
+    assert result["mape"] is not None and result["mape"] > 0, result["mape"]
+    assert result["mae"] is not None and result["mae"] > 0, result["mae"]
+    # The honest line is in every forecast output.
+    assert result["honesty_line"] == HONESTY_LINE
+
+
+def test_baseline_always_shown_and_used_when_better():
+    # (b) The seasonal-naive baseline is always shown next to the model.
+    clean, _ = load_demo()
+    result = forecast_sales(clean)
+    assert result["baseline_mape"] is not None, "baseline MAPE missing"
+    assert result["baseline_mae"] is not None, "baseline MAE missing"
+    assert result["model_mape"] is not None, "model MAPE missing"
+    # On the demo the model beats the baseline, so the model is used.
+    assert result["model_mape"] < result["baseline_mape"], result
+    # A perfectly weekly series: the baseline cannot be beaten, so the
+    # forecast must USE the baseline and say so.
+    week = [100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0]
+    values = [week[i % 7] for i in range(90)]
+    dates = pd.date_range("2026-09-01", periods=90, freq="D")
+    series = pd.Series(values, index=dates)
+    plain = forecast_series(series)
+    assert plain["status"] == "ok", plain
+    assert plain["method"] == "seasonal_naive", plain["method"]
+    assert plain["model_mape"] == plain["baseline_mape"], plain
+    assert any("baseline" in note for note in plain["notes"]), plain["notes"]
+
+
+def test_too_short_history_no_forecast():
+    # (c) Too little history means no forecast, said in plain words.
+    # Never a guessed number.
+    frame = _small_frame(days=20)
+    result = forecast_sales(frame)
+    assert result["status"] == "no_forecast", result
+    assert "too short" in result["reason"].lower(), result["reason"]
+    # Same for one product: not enough data, never a guess.
+    one = forecast_product_units(frame, "Atta 10kg", "Patna")
+    assert one["status"] == "not_enough_data", one
+    assert "not enough data" in one["reason"].lower(), one["reason"]
+
+
+def test_stockout_caught():
+    # (d) The planted stock-out: Sugar 1kg Patna stops selling after
+    # mid-November, and the Stock sheet says stock is 0. The detector must
+    # catch it and say the stock is finished, with the action "Order stock".
+    clean, stock = load_demo()
+    found = detect_anomalies(clean, stock)
+    sugar = [a for a in found if a["product"] == "Sugar 1kg"
+             and a["city"] == "Patna" and a["source"] == "zero-run"]
+    assert len(sugar) >= 1, f"sugar stock-out not found: {found}"
+    hit = sugar[0]
+    assert "stock finished" in hit["cause"].lower(), hit["cause"]
+    assert hit["action"] == "Order stock", hit["action"]
+
+
+def test_diwali_jump_is_festival_not_problem():
+    # (e) The Diwali mustard-oil jump: 3x sales for 3 days around Diwali.
+    # It must be found, and NOT called a problem — "festival, ignore".
+    # The demo file has no such jump, so this runs on synthetic data.
+    rows = []
+    day = datetime.date(2026, 9, 1)
+    for i in range(71):
+        # Steady sales with a little wobble, so the jump stands out.
+        amount = 3000.0 + (i % 5) * 100.0
+        if day in (datetime.date(2026, 11, 6), datetime.date(2026, 11, 7),
+                   datetime.date(2026, 11, 8)):
+            amount = 9000.0  # Diwali week: 3x the normal day.
+        rows.append({"date": pd.Timestamp(day), "product": "Mustard Oil 1l",
+                     "city": "Patna", "amount": amount, "quantity": 30,
+                     "bill_no": f"D{i + 1}"})
+        day += datetime.timedelta(days=1)
+    frame = pd.DataFrame(rows)
+    stock = pd.DataFrame([{"product": "Mustard Oil 1l", "city": "Patna",
+                           "stock_qty": 50}])
+    found = detect_anomalies(frame, stock)
+    diwali = [a for a in found if a["product"] == "Mustard Oil 1l"
+              and str(a["date"].date()) in ("2026-11-06", "2026-11-07",
+                                            "2026-11-08")]
+    assert len(diwali) >= 1, f"Diwali jump not found: {found}"
+    for hit in diwali:
+        assert "festival" in hit["cause"].lower(), hit["cause"]
+        assert hit["action"] == "Ignore — festival", hit["action"]
+
+
+def test_bulk_bill_noted():
+    # (f) The single Rs 45,000 bulk bill on 20 Sep is noted as one big bill,
+    # not a trend. It must not bend the forecast or be called a sales jump.
+    clean, stock = load_demo()
+    found = detect_anomalies(clean, stock)
+    bulk = [a for a in found
+            if str(a["date"].date()) == "2026-09-20"
+            and "one big bill" in a["cause"].lower()]
+    assert len(bulk) >= 1, f"bulk bill not found: {found}"
+    assert "45,000" in bulk[0]["cause"], bulk[0]["cause"]
+    assert bulk[0]["action"] == "Ignore — one big bill", bulk[0]["action"]
+
+
+def test_basket_finds_real_pairs():
+    # (g) The basket finds at least 2 real pairs, with counts.
+    # A pair that appeared twice is not a pattern — every pair here is in
+    # 10 or more bills.
+    clean, _ = load_demo()
+    pairs = basket_analysis(clean)
+    assert len(pairs) >= 2, f"expected 2+ pairs, got {pairs}"
+    for pair in pairs:
+        assert pair["bills"] >= 10, pair
+        assert pair["confidence_pct"] > 0, pair
+    by_pair = {tuple(sorted([p["a"], p["b"]])): p["bills"] for p in pairs}
+    assert by_pair.get(("Atta 10kg", "Rice 1kg")) == 11, by_pair
+    assert by_pair.get(("Biscuits 200g", "Sugar 1kg")) == 11, by_pair
+
+
+def test_forecast_is_a_range():
+    # (h) The forecast is a range, never a single magic number.
+    clean, _ = load_demo()
+    result = forecast_sales(clean)
+    assert result["monthly_low"] < result["monthly_total"], result
+    assert result["monthly_total"] < result["monthly_high"], result
+    # The daily chart data also carries a band, not one line.
+    days = result["forecast_days"]
+    assert "low" in days.columns and "high" in days.columns, days.columns
+    assert (days["low"] <= days["high"]).all(), days
+    # Product forecasts are ranges too.
+    analysis = HisaabAgent().analyse(clean)
+    top = forecast_top_products(clean, analysis)
+    ok = [r for r in top if r["status"] == "ok"]
+    assert len(ok) >= 5, f"expected 5+ product forecasts, got {len(ok)}"
+    for row in ok:
+        assert row["order_low"] < row["order_high"], row
+
+
+def test_forecast_sheet_in_workbook():
+    # The workbook's 4th sheet, Forecast, shows the prediction + range +
+    # holdout MAPE/MAE, and the product order quantities.
+    import io
+    from openpyxl import load_workbook
+    from agents.reporter import BataoAgent
+    data = read_file(DEMO)
+    clean_result = SafaiAgent().clean(data["main"])
+    clean = clean_result["cleaned"]
+    stock = None
+    for name, sheet in data["sheets"].items():
+        if "stock" in name.lower():
+            stock = sheet
+    analysis = HisaabAgent().analyse(clean, stock)
+    forecast = forecast_sales(clean)
+    top = forecast_top_products(clean, analysis)
+    raw = BataoAgent(use_llm=False).build_workbook(
+        clean_result, analysis, None, forecast, top)
+    wb = load_workbook(io.BytesIO(raw))
+    assert wb.sheetnames == ["Clean Data", "Dashboard", "Audit Log",
+                             "Forecast"], wb.sheetnames
+    sheet = wb["Forecast"]
+    # Best guess and range, in rupees, next to the method and the holdout score.
+    assert sheet["B3"].value == round(forecast["monthly_total"]), sheet["B3"].value
+    assert sheet["B4"].value == round(forecast["monthly_low"]), sheet["B4"].value
+    assert sheet["B5"].value == round(forecast["monthly_high"]), sheet["B5"].value
+    assert sheet["B7"].value == forecast["method"], sheet["B7"].value
+    assert sheet["B9"].value == f"{forecast['mape']:.1f}%", sheet["B9"].value
+    # A product row: Wheat Flour 5kg Patna, order 13 units (range 9–16).
+    rows = list(sheet.iter_rows(values_only=True))
+    wheat = [r for r in rows if r[0] == "Wheat Flour 5kg" and r[1] == "Patna"]
+    assert len(wheat) == 1, wheat
+    assert wheat[0][2] == 13 and wheat[0][3] == 9 and wheat[0][4] == 16, wheat[0]
+    # The honest line is on the sheet.
+    texts = [str(r[0]) for r in rows if r[0]]
+    assert any(HONESTY_LINE in t for t in texts), texts
+
+
+if __name__ == "__main__":
+    tests = [test_forecast_holdout_and_rupee_scores,
+             test_baseline_always_shown_and_used_when_better,
+             test_too_short_history_no_forecast,
+             test_stockout_caught,
+             test_diwali_jump_is_festival_not_problem,
+             test_bulk_bill_noted,
+             test_basket_finds_real_pairs,
+             test_forecast_is_a_range,
+             test_forecast_sheet_in_workbook]
+    failed = 0
+    for test in tests:
+        try:
+            test()
+            print(f"PASS: {test.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL: {test.__name__} — {e}")
+    print(f"\n{len(tests) - failed}/{len(tests)} tests passed.")
+    sys.exit(1 if failed else 0)

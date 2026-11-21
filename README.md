@@ -1,0 +1,256 @@
+# Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
+
+A team of 4 agents acts as a small Hindi-speaking shop's whole data
+department, salary ₹0. The owner drops a messy sales file, the team cleans
+it, analyses it, checks its own work, and delivers a clean Excel file, a
+dashboard, and a one-page Hindi summary ending in one decision in rupees.
+The ML piece adds next month's forecast, anomaly alerts, and which
+products sell together.
+
+**This folder is the 4 agents (Safai, Hisaab, Sawaal, Batao) plus the ML
+piece: forecasting, anomaly detection, market basket, product-level
+forecast.**
+
+## What the Safai Agent does
+
+1. **Profile first.** It reads the file and shows a health report — rows,
+   columns, missing values, unknown columns — BEFORE changing anything.
+2. **Clean.** It maps messy column names (Hindi, English, typos), parses
+   every date and rupee amount, merges city and product spellings, removes
+   exact duplicate bills, and puts missing cities in an "Unknown" bucket.
+3. **Audit log.** Every single change is one row in the audit log: what,
+   where, old → new, why, confidence, rows affected. Nothing is changed
+   silently.
+
+## What the Hisaab Agent does
+
+It only reads the CLEANED data from Safai, never the raw file.
+
+1. **Totals.** Grand total, city totals, product totals, monthly totals.
+   Exact arithmetic — it cross-checks that city, product and monthly sums
+   all add up to the grand total.
+2. **ABC analysis.** Products ranked by PROFIT, not sales. A = top 80% of
+   profit, B = next 15%, C = the rest. Every percentage sits next to its
+   raw count (bills, units).
+3. **Margin.** Total profit = sales − cost, margin % = profit ÷ sales,
+   broken down by product and by city.
+4. **Dead stock + sell-through.** Stock that never sold, per product and
+   city, in rupees. Sell-through = sold ÷ (sold + stock).
+5. **Segmentation.** Fast / slow / dead by simple rules (weeks sold).
+   K-Means on sales, profit and bills is only a label — the rules are the
+   truth. On the demo file it agrees with the rules on 96% of products.
+6. **Reorder list.** Daily sales rate × 3 days lead time = reorder point.
+   Days of stock left per product and city. "Order now" if stock finishes
+   within the lead time.
+7. **Decision lines.** Max 3 lines, each ending in a rupee value, in
+   simple words. On the demo file: 9 A-products give 78% of the profit
+   (₹28,803); ₹8,681 is stuck in dead stock; Sugar in Patna is out of
+   stock — order 18 now, or lose ₹26 a day.
+
+## What the Sawaal Agent does
+
+It never trusts the Analyst's numbers. It reads the RAW file again,
+applies ONLY the audit log's decisions to it, and recomputes everything
+independently. It is deterministic — rules only, no ML, no guessing.
+
+1. **Totals recomputed from raw.** Grand total, city, product and monthly
+   totals, compared with the Analyst's numbers. Tolerance is ₹1 or 0.1%,
+   whichever is larger — rounding only, never a real difference.
+2. **Cross-checks.** City sums, product sums and monthly sums must each
+   add up to the grand total. If any of them disagrees, the work is sent back.
+3. **Row-count equation.** Cleaned rows = raw rows − duplicates removed −
+   invalid rows removed. On the demo file: 479 − 12 − 8 − 1 = 458.
+4. **Sample rows.** 10 random cleaned rows are traced back to the raw
+   file, one by one, using the audit log.
+5. **Amount vs qty × price.** Every row where both exist is recomputed.
+   Rows that disagree by more than 1% are listed.
+6. **The file's own Total row.** If the file has one, it is compared with
+   the recomputed total. On the demo file the Checker catches it live:
+   the file says ₹8,45,000, the real total is ₹2,51,824 — a difference of
+   ₹5,93,176. This is the demo moment.
+7. **The ABC claim, re-checked.** The A-group profit share is recomputed
+   from scratch and compared with the Analyst's claim.
+8. **The Checker loop.** On a mismatch, the Checker writes a failure note
+   with the EXACT mismatch ("Your grand total is ₹2,52,824. My
+   recomputation says ₹2,51,824. Difference: ₹1,000."). The Analyst fixes
+   it and the Checker re-runs. Maximum 2 rounds of send-back. If it still
+   fails, the report says so plainly instead of pretending everything is
+   fine. When all checks pass, the Checker stamps **"Verified ✓"**.
+
+## What the Batao Agent does
+
+It only writes words and Excel — it never computes a number with the LLM,
+and it never invents a number. All numbers come from the code.
+
+1. **Excel workbook, 4 sheets.** Clean Data (the cleaned rows, filters
+   on, plus two live-formula helper columns: Month and Profit). Dashboard
+   (headline numbers as LIVE Excel formulas — `=SUM(...)`,
+   `=SUMIF(...)` — never hard-coded totals, so the totals update if the
+   owner changes a value; city, month and top-10 product tables; 3 charts
+   as images, each with a one-line Hindi caption; monthly cells turn red
+   automatically if sales dropped more than 20% from the month before).
+   Audit Log (every cleaning decision, one row each). Forecast (next
+   month's prediction + range + holdout MAPE/MAE + product order
+   quantities — filled in only when the ML step ran; otherwise it says
+   "Forecast not run yet").
+2. **One-page summary, in Hindi AND in English.** Both are written from
+   fixed templates first, with every number filled in by code. Both end
+   with the same max 3 decision lines, then "Aakhri faisla aapka hai — ye
+   ek salah hai, guarantee nahi." / "The final decision is yours — this
+   is advice, not a guarantee." Both carry the privacy line: "Aapki file
+   aapke laptop se bahar nahi jati." / "Your file never leaves your laptop."
+3. **LLM wording, only as an upgrade.** If a `GEMINI_API_KEY` environment
+   variable is set, Google Gemini (free tier, model `gemini-2.5-flash`,
+   temperature 0.2) rewords the summaries more fluently. The LLM only
+   writes words — after it answers, the code checks that every rupee
+   amount, every percentage and both closing lines are still there,
+   word for word. If anything changed, the template version is used
+   instead. If there is no key, no internet, or the API call fails, the
+   templates are used and everything still works — the demo never fails
+   because an API failed. A **no-LLM mode** toggle (templates only, fully
+   offline) is in the app and on the command line (`--no-llm`). No API
+   key is ever written in the code.
+
+## What the ML piece does
+
+The honest rule, in every forecast output: **"A forecast is a guess
+with an error bar. Any score without a time-based holdout is a lie."**
+
+1. **Forecasting (`ml/forecast.py`).** The method is picked by how much
+   history the file has: under 3 monthly points — no forecast, only the
+   average and the words "History is too short for a forecast."; 30–60
+   days — seasonal-naive + linear trend; 60–180 days — LightGBM (lag 1/7/14
+   days, rolling 7/28-day means, day of week, weekend, month, festival
+   flag, price-change flag) against the seasonal-naive baseline; 180+
+   days — LightGBM + ETS, winner picked by holdout error. The holdout is
+   always the most recent 14 days (time-based split only, never random).
+   The seasonal-naive baseline is always shown next to the model — if
+   LightGBM does not beat it, the baseline is used and the output says
+   so. The score is MAPE and MAE in rupees on the holdout, never a
+   training score. The forecast is a RANGE (best guess + likely range
+   from p10–p90 of the holdout residuals), never a single number. One-off
+   bulk-bill days (one bill over 50% of the day and over 5× a normal day)
+   are replaced with the normal weekday value before training, and the
+   note says so. On the demo file: LightGBM, holdout 17–30 Nov 2026,
+   MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day; December 2026 best guess
+   ₹53,725, likely range ₹39,243–₹68,207.
+2. **Anomaly detection (`ml/anomaly.py`).** Primary: seasonal expected
+   value + z-score per (product, city, weekday). A day is flagged ONLY if
+   BOTH |z| > 2.5 AND the rupee impact is big (over ₹5,000 for one
+   product; over ₹5,000 or over 20% of the expected day for the whole
+   shop) — small wiggles are never flagged. Secondary: Isolation Forest,
+   only if the file has 90+ days, second opinion only, never the main
+   alarm. Before alerting, a cause check runs in this order: stock-out?
+   (Stock sheet says 0) → festival? → one big bill? → missing data? →
+   no clear reason, said plainly. Every anomaly comes with a probable
+   cause and an action: "Order stock" / "Watch" / "Ignore — festival" /
+   "Ignore — one big bill". On the demo file it finds 12 anomalies:
+   the Sugar 1kg Patna stock-out ("Stock finished — Order stock"), the
+   ₹45,000 bulk bill on 20 Sep ("one big bill, not a trend"), a real
+   Durga Puja jump on 22 Oct ("festival, ignore"), and honest "watch it"
+   items. The Diwali mustard-oil 3x jump is NOT in the demo file (the
+   generator left it to chance) — the festival cause is tested on
+   synthetic data instead.
+3. **Market basket (`ml/basket.py`).** Apriori on bills: "customers who
+   buy X also buy Y", support + confidence shown WITH raw counts. Only
+   pairs in 10+ bills count. On the demo file: Rice 1kg + Atta 10kg —
+   11 bills, 40% confidence; Biscuits 200g + Sugar 1kg — 11 bills, 44%
+   confidence. Decision: keep them together, run a combo offer.
+4. **Product-level forecast.** The same forecast module, run per top-5
+   product per city, in units: "Order X units for next month (range
+   low–high). Last 2 weeks the forecast was Y% wrong." Too little
+   history means "not enough data for this product", never a guess.
+   On the demo file: 11 of 20 top products get a forecast (e.g. Wheat
+   Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%); the rest
+   have under 3 months of history. Product MAPEs are high (75–100% for
+   sparse products) — the range next to each number says so honestly.
+
+Not built: ARIMA (Phase 5, later), LSTM (rejected, never), price
+experiment (Phase 5, later).
+
+## The golden rule
+
+**Never silently invent data.** A missing number stays missing — it is
+excluded from totals and counted, never filled with 0 or an average.
+A guessed value is marked as a guess. Anything the agent cannot
+understand is flagged, not guessed.
+
+## How to run
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Then upload a sales file (CSV or Excel). Or run the agents directly:
+
+```bash
+python agents/cleaner.py data/demo_shop_sales.xlsx
+python agents/analyst.py data/demo_shop_sales.xlsx
+python agents/checker.py data/demo_shop_sales.xlsx
+python agents/reporter.py data/demo_shop_sales.xlsx
+python ml/forecast.py data/demo_shop_sales.xlsx
+python ml/anomaly.py data/demo_shop_sales.xlsx
+python ml/basket.py data/demo_shop_sales.xlsx
+```
+
+The reporter writes `report.xlsx`, `summary_hindi.txt` and
+`summary_english.txt`. For the LLM wording, set a free Gemini key first:
+
+```bash
+export GEMINI_API_KEY=your_key_from_aistudio.google.com
+```
+
+Run the tests:
+
+```bash
+python tests/test_cleaner.py
+python tests/test_analyst.py
+python tests/test_checker.py
+python tests/test_reporter.py
+python tests/test_ml.py
+```
+
+## Demo data
+
+`data/demo_shop_sales.xlsx` is a **fictional** kirana shop file, made to
+look real. ~480 rows, 1 Aug – 30 Nov 2026, Patna / Gaya / Muzaffarpur,
+25 products. It has 11 planted messes (12 duplicate bills, city spellings
+in 6 forms, mixed date and amount formats, product variants, missing
+values, a wrong Total row, a stock-out, a Diwali jump, one ₹45,000 bulk
+bill) plus a Cost Price column, multi-item bills, a Time column and one
+planted price rise. `data/make_demo_data.py` rebuilds it.
+`data/demo_ground_truth.json` lists the exact planted counts.
+
+## Project layout
+
+```
+app.py                  # Streamlit UI: upload, health report, clean, analysis, checker, report
+agents/cleaner.py       # Safai Agent (two passes: Profile, then Clean)
+agents/analyst.py       # Hisaab Agent (totals, ABC, margin, dead stock, reorder)
+agents/checker.py       # Sawaal Agent (independent recomputation, Checker loop)
+agents/reporter.py      # Batao Agent (Excel workbook + Hindi/English summary, Gemini optional)
+ml/forecast.py          # Forecast: method by data size, honest holdout, range
+ml/anomaly.py           # Anomalies: z-score + cause check + Isolation Forest second opinion
+ml/basket.py            # Market basket: Apriori pairs with counts
+ml/__init__.py          # Lets the app and tests import the ml package
+utils/festivals.py      # Indian festival dates 2025–2027 (Diwali, Holi, Eid, Chhath, Durga Puja)
+utils/file_reader.py    # CSV / Excel / TSV, encoding detection, all sheets
+utils/schema.py         # Column mapping: Hindi + English + typos, fuzzy match
+utils/parse_dates.py    # Dates: all formats, Excel serials, Hindi months, DD/MM
+utils/parse_numbers.py  # Rupees: ₹, Rs, Indian commas, lakh/k, negatives
+utils/audit.py          # Audit log: write and read
+data/                   # Demo file + generator
+tests/test_cleaner.py   # Tests: duplicates, merges, flags, audit log
+tests/test_analyst.py   # Tests: totals, ABC, margin, dead stock, reorder
+tests/test_checker.py   # Tests: Total row caught, tampered numbers fail, loop, Verified
+tests/test_reporter.py  # Tests: 4 sheets, live formulas, both summaries, LLM fallback
+tests/test_ml.py         # Tests: holdout + rupee scores, baseline rule, short history,
+                        # stock-out caught, Diwali = festival, bulk bill noted,
+                        # basket pairs with counts, forecast is a range, Forecast sheet
+```
+
+## Cost
+
+₹0/month. Everything runs on your own laptop. No account, no cloud
+upload — your file never leaves your machine.
