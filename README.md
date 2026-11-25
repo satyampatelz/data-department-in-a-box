@@ -116,6 +116,16 @@ and it never invents a number. All numbers come from the code.
 The honest rule, in every forecast output: **"A forecast is a guess
 with an error bar. Any score without a time-based holdout is a lie."**
 
+Results on the demo file, at a glance:
+
+| Result | Demo file |
+| --- | --- |
+| December 2026 forecast | ₹53,725, likely range ₹39,243–₹68,207 |
+| Forecast error (holdout 17–30 Nov 2026) | MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day |
+| Anomalies found | 12 — Sugar 1kg stock-out, ₹45,000 bulk bill (20 Sep), Durga Puja jump (22 Oct) |
+| Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
+| Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%) |
+
 1. **Forecasting (`ml/forecast.py`).** The method is picked by how much
    history the file has: under 3 monthly points — no forecast, only the
    average and the words "History is too short for a forecast."; 30–60
