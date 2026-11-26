@@ -14,6 +14,8 @@ import pandas as pd
 from agents.analyst import HisaabAgent
 from agents.cleaner import SafaiAgent
 from ml.anomaly import detect_anomalies
+from ml.arima_baseline import (arima_forecast, arima_forecast_sales,
+                               compare_arima_baseline)
 from ml.basket import basket_analysis
 from ml.forecast import (HONESTY_LINE, forecast_product_units,
                          forecast_sales, forecast_series,
@@ -191,6 +193,44 @@ def test_forecast_is_a_range():
         assert row["order_low"] < row["order_high"], row
 
 
+def test_arima_forecast_is_a_range_and_compared():
+    # (i) ARIMA baseline: forecasts 31 days as a range (never one magic
+    # number), with a real holdout MAPE/MAE in rupees. The comparison with
+    # the seasonal-naive baseline names the true winner — whichever MAPE
+    # is lower — in plain words.
+    clean, _ = load_demo()
+    result = arima_forecast_sales(clean)
+    assert result["status"] == "ok", f"arima failed: {result}"
+    assert result["method"] == "arima(1, 1, 1)", result["method"]
+    assert result["mape"] is not None and result["mape"] > 0, result["mape"]
+    assert result["mae"] is not None and result["mae"] > 0, result["mae"]
+    assert len(result["forecast_days"]) == 31, result["forecast_days"]
+    assert result["monthly_low"] < result["monthly_total"], result
+    assert result["monthly_total"] < result["monthly_high"], result
+    assert result["honesty_line"] == HONESTY_LINE
+    # Comparison: the winner is the method with the lower holdout MAPE.
+    from ml.forecast import _daily_series
+    series, _ = _daily_series(clean, "amount")
+    compared = compare_arima_baseline(series)
+    assert compared["status"] == "ok", compared
+    assert compared["arima_mape"] is not None, compared
+    assert compared["baseline_mape"] is not None, compared
+    if compared["arima_mape"] < compared["baseline_mape"]:
+        assert compared["winner"] == "arima", compared
+    else:
+        assert compared["winner"] == "seasonal_naive", compared
+    assert "MAPE" in compared["line"], compared["line"]
+
+
+def test_arima_short_history_no_forecast():
+    # (j) Too little history means no ARIMA forecast, said in plain words.
+    # Never a guessed number.
+    frame = _small_frame(days=20)
+    result = arima_forecast_sales(frame)
+    assert result["status"] == "not_enough_data", result
+    assert "30 days" in result["reason"], result["reason"]
+
+
 def test_forecast_sheet_in_workbook():
     # The workbook's 4th sheet, Forecast, shows the prediction + range +
     # holdout MAPE/MAE, and the product order quantities.
@@ -238,6 +278,8 @@ if __name__ == "__main__":
              test_bulk_bill_noted,
              test_basket_finds_real_pairs,
              test_forecast_is_a_range,
+             test_arima_forecast_is_a_range_and_compared,
+             test_arima_short_history_no_forecast,
              test_forecast_sheet_in_workbook]
     failed = 0
     for test in tests:
