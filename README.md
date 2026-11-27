@@ -122,6 +122,7 @@ Results on the demo file, at a glance:
 | --- | --- |
 | December 2026 forecast | ₹53,725, likely range ₹39,243–₹68,207 |
 | Forecast error (holdout 17–30 Nov 2026) | MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day |
+| ARIMA(1,1,1) baseline (`ml/arima_baseline.py`) | Holdout MAPE 54.5% (baseline 87.7%), December forecast ₹62,239, range ₹51,144–₹73,334 — beats LightGBM's 62.1% on the demo file, so it is the comparison to beat, not a tuned model |
 | Anomalies found | 12 — Sugar 1kg stock-out, ₹45,000 bulk bill (20 Sep), Durga Puja jump (22 Oct) |
 | Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
 | Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%) |
@@ -143,7 +144,11 @@ Results on the demo file, at a glance:
    are replaced with the normal weekday value before training, and the
    note says so. On the demo file: LightGBM, holdout 17–30 Nov 2026,
    MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day; December 2026 best guess
-   ₹53,725, likely range ₹39,243–₹68,207.
+   ₹53,725, likely range ₹39,243–₹68,207. The ARIMA(1,1,1) baseline
+   (`ml/arima_baseline.py`) is run next to it for comparison — on the
+   demo file it scores better (holdout MAPE 54.5%, December forecast
+   ₹62,239, range ₹51,144–₹73,334), so the honest comparison is
+   LightGBM vs ARIMA vs seasonal-naive, not LightGBM alone.
 2. **Anomaly detection (`ml/anomaly.py`).** Primary: seasonal expected
    value + z-score per (product, city, weekday). A day is flagged ONLY if
    BOTH |z| > 2.5 AND the rupee impact is big (over ₹5,000 for one
@@ -175,8 +180,8 @@ Results on the demo file, at a glance:
    have under 3 months of history. Product MAPEs are high (75–100% for
    sparse products) — the range next to each number says so honestly.
 
-Not built: ARIMA (Phase 5, later), LSTM (rejected, never), price
-experiment (Phase 5, later).
+Not built: LSTM (rejected, never), price experiment (Phase 5, later).
+ARIMA is built — see `ml/arima_baseline.py` and the table above.
 
 ## The golden rule
 
