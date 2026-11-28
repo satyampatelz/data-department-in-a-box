@@ -231,6 +231,61 @@ def test_arima_short_history_no_forecast():
     assert "30 days" in result["reason"], result["reason"]
 
 
+def test_price_experiment_mustard_oil():
+    # (k) Price experiment #1: mustard oil +10% (Rs 180 -> Rs 198) from
+    # 1 Oct. Before vs after, festival days left out, cooking oil (no price
+    # change) as the control. The numbers below are the real demo numbers.
+    from ml.price_experiment import price_change_effect
+    clean, _ = load_demo()
+    result = price_change_effect(clean)
+    assert result["status"] == "ok", f"price experiment failed: {result}"
+    assert result["price_before"] == 180.0, result["price_before"]
+    assert result["price_after"] == 198.0, result["price_after"]
+    before, after = result["table"]
+    # Before: 61 days (Aug-Sep, no festivals). After: 43 days (Oct-Nov
+    # minus 18 festival days: Durga Puja 5, Diwali 5, Chhath 8).
+    assert before["days"] == 61, before
+    assert after["days"] == 43, after
+    assert before["units_per_day"] == 0.59, before
+    assert after["units_per_day"] == 0.58, after
+    assert before["revenue_per_day"] == 106.23, before
+    assert after["revenue_per_day"] == 115.12, after
+    # Units almost flat, revenue up a little — the price rise did not cut
+    # units, but the control (cooking oil) rose 32%, so the line must say
+    # the price rise may have held mustard oil back, not "season".
+    assert result["control"] is not None, result
+    assert result["control"]["units_change_pct"] > 0, result["control"]
+    assert "held it back" in result["line"], result["line"]
+    assert "hint, not proof" in result["line"], result["line"]
+
+
+def test_price_experiment_synthetic_numbers():
+    # (l) The same maths on a tiny frame with known numbers: 10 days at
+    # 2 units/day for Rs 100, then 10 days at 1 unit/day for Rs 110.
+    # Units/day must fall exactly 50%, revenue/day exactly 45%.
+    from ml.price_experiment import price_change_effect
+    rows = []
+    day = datetime.date(2026, 1, 5)
+    for i in range(20):
+        # First 10 days: price 100, 2 units a day. Next 10: price 110, 1 unit.
+        price, qty = (100, 2) if i < 10 else (110, 1)
+        rows.append({"date": pd.Timestamp(day), "product": "Mustard Oil 1l",
+                     "city": "Patna", "amount": price * qty, "quantity": qty,
+                     "bill_no": f"P{i + 1}"})
+        day += datetime.timedelta(days=1)
+    frame = pd.DataFrame(rows)
+    result = price_change_effect(
+        frame, change_date=datetime.date(2026, 1, 15),
+        control=None, start=datetime.date(2026, 1, 5),
+        end=datetime.date(2026, 1, 24))
+    assert result["status"] == "ok", result
+    assert result["price_before"] == 100.0, result
+    assert result["price_after"] == 110.0, result
+    assert result["units_change_pct"] == -50.0, result
+    assert result["revenue_change_pct"] == -45.0, result
+    assert result["control"] is None, result
+
+
 def test_forecast_sheet_in_workbook():
     # The workbook's 4th sheet, Forecast, shows the prediction + range +
     # holdout MAPE/MAE, and the product order quantities.
@@ -280,6 +335,8 @@ if __name__ == "__main__":
              test_forecast_is_a_range,
              test_arima_forecast_is_a_range_and_compared,
              test_arima_short_history_no_forecast,
+             test_price_experiment_mustard_oil,
+             test_price_experiment_synthetic_numbers,
              test_forecast_sheet_in_workbook]
     failed = 0
     for test in tests:
