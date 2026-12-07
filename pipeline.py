@@ -97,11 +97,32 @@ def run_all(path, use_llm=True):
             "report": report}
 
 
+def save_report_files(report, folder):
+    # Report ki 3 files ek folder me likho. Folder na ho to bana do.
+    # Returns the 3 paths, so the caller can print them.
+    os.makedirs(folder, exist_ok=True)
+    paths = {}
+    paths["workbook"] = os.path.join(folder, "report.xlsx")
+    with open(paths["workbook"], "wb") as f:
+        f.write(report["workbook_bytes"])
+    paths["hindi"] = os.path.join(folder, "summary_hindi.txt")
+    with open(paths["hindi"], "w", encoding="utf-8") as f:
+        f.write(report["summary_hindi"])
+    paths["english"] = os.path.join(folder, "summary_english.txt")
+    with open(paths["english"], "w", encoding="utf-8") as f:
+        f.write(report["summary_english"])
+    return paths
+
+
 # Run the whole pipeline on a file from the command line.
 # Writes report.xlsx, summary_hindi.txt and summary_english.txt.
+# --output <folder> saves them in that folder instead of this folder.
 if __name__ == "__main__":
     path = sys.argv[1]
     use_llm = "--no-llm" not in sys.argv
+    out_folder = "."
+    if "--output" in sys.argv:
+        out_folder = sys.argv[sys.argv.index("--output") + 1]
     result = run_all(path, use_llm=use_llm)
     if result["status"] != "ok":
         print(result["message"])
@@ -125,10 +146,6 @@ if __name__ == "__main__":
         print(f"{forecast['month_label']}: best guess "
               f"{inr(forecast['monthly_total'])}, likely range "
               f"{inr(forecast['monthly_low'])}–{inr(forecast['monthly_high'])}")
-    with open("report.xlsx", "wb") as f:
-        f.write(result["report"]["workbook_bytes"])
-    with open("summary_hindi.txt", "w", encoding="utf-8") as f:
-        f.write(result["report"]["summary_hindi"])
-    with open("summary_english.txt", "w", encoding="utf-8") as f:
-        f.write(result["report"]["summary_english"])
-    print("report.xlsx, summary_hindi.txt, summary_english.txt likh diye.")
+    paths = save_report_files(result["report"], out_folder)
+    for label, p in paths.items():
+        print(f"{label}: {p}")

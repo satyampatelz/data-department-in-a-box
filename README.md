@@ -220,10 +220,11 @@ command line (no browser needed):
 
 ```bash
 python pipeline.py data/demo_shop_sales.xlsx --no-llm
+python pipeline.py data/demo_shop_sales.xlsx --no-llm --output my-report
 ```
 
 It writes `report.xlsx`, `summary_hindi.txt` and
-`summary_english.txt` in the folder. If the file is empty, or a needed
+`summary_english.txt` in the folder (or in `--output` folder if given). If the file is empty, or a needed
 column (date, product, city, amount) is missing, or there is under 30
 days of history, it says so in plain Hindi instead of crashing — the
 rest still runs where it can. Or run the agents one by one:

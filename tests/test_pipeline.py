@@ -12,7 +12,7 @@ sys.path.insert(0, BASE)
 
 import pandas as pd
 
-from pipeline import run_all
+from pipeline import run_all, save_report_files
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
 
@@ -95,6 +95,20 @@ def test_missing_date_column_gives_hindi_message():
     assert "date" in result["message"], result["message"]
 
 
+def test_save_report_files_to_output_folder():
+    # --output folder: report + both summaries land in that folder.
+    result = run_all(DEMO, use_llm=False)
+    assert result["status"] == "ok", result.get("message")
+    folder = tempfile.mkdtemp()
+    out = os.path.join(folder, "my-report")
+    paths = save_report_files(result["report"], out)
+    for key in ("workbook", "hindi", "english"):
+        assert os.path.exists(paths[key]), paths
+        assert os.path.getsize(paths[key]) > 100, paths[key]
+    with open(paths["hindi"], encoding="utf-8") as f:
+        assert len(f.read()) > 100
+
+
 def test_missing_product_column_gives_hindi_message():
     # No product column: no crash, a plain Hindi message naming the column.
     path = _write_csv([[r[0], r[2], r[3], r[4], r[5]] for r in _shop_rows()],
@@ -110,7 +124,8 @@ if __name__ == "__main__":
              test_empty_file_gives_hindi_message,
              test_short_history_no_forecast_but_rest_works,
              test_missing_date_column_gives_hindi_message,
-             test_missing_product_column_gives_hindi_message]
+             test_missing_product_column_gives_hindi_message,
+             test_save_report_files_to_output_folder]
     failed = 0
     for test in tests:
         try:
