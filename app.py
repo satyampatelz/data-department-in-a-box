@@ -11,6 +11,7 @@ from agents.cleaner import SafaiAgent
 from agents.reporter import BataoAgent
 from ml.anomaly import detect_anomalies
 from ml.basket import basket_analysis
+from ml.break_even import break_even
 from ml.forecast import HONESTY_LINE, forecast_sales, forecast_top_products
 from pipeline import run_all
 from utils.file_reader import read_file
@@ -383,3 +384,14 @@ if uploaded is not None:
                 if short:
                     st.write("Not enough data for these products: "
                              + ", ".join(short))
+
+                # Break-even: report bechoge to kitni report bechni hai.
+                # Khud chalane wale ka kharcha Rs 0 hai, to uska break-even 0.
+                st.subheader("Break-even — kitni report bechni hai")
+                be = break_even()
+                if be["status"] == "ok":
+                    st.write(be["line"])
+                    st.write(f"10 reports par profit: "
+                             f"**{inr(be['table'][1]['profit'])}**.")
+                else:
+                    st.write(be["reason"])
