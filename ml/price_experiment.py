@@ -19,6 +19,11 @@ from utils.festivals import is_festival
 CHANGE_DATE = date(2026, 10, 1)
 PRODUCT = "Mustard Oil 1l"
 CONTROL = "Cooking Oil 1l"
+# Experiment #2 is a placebo: Sugar 1kg had NO price change (Rs 45 all
+# four months), so the method must show a flat price. If its units still
+# moved, that move is not a price effect — the method must say so.
+PRODUCT2 = "Sugar 1kg"
+CONTROL2 = "Rice 1kg"
 # The demo file only covers Aug-Nov 2026. Older dates are misread dates.
 START = date(2026, 8, 1)
 END = date(2026, 11, 30)
@@ -148,10 +153,21 @@ def price_change_effect(clean, product=PRODUCT, change_date=CHANGE_DATE,
                      f"{c_direction} {abs(c_change):.0f}% in the same weeks, "
                      f"so the change looks like the season, not the price.")
         else:
-            line += (f" {control} (no price change) units/day "
-                     f"{c_direction} {abs(c_change):.0f}% in the same weeks, "
-                     f"but mustard oil did not follow — the price rise may "
-                     f"have held it back.")
+            # Control rose but this product did not follow. That only
+            # points at the price if the price actually rose — Sugar's
+            # price never changed, so its fall cannot be a price effect.
+            if price_before and price_after and price_after > price_before:
+                line += (f" {control} (no price change) units/day "
+                         f"{c_direction} {abs(c_change):.0f}% in the same weeks, "
+                         f"but {product} did not follow — the price rise may "
+                         f"have held it back.")
+            else:
+                line += (f" {control} (no price change) units/day "
+                         f"{c_direction} {abs(c_change):.0f}% in the same weeks, "
+                         f"but {product} {direction} {abs(units_change):.0f}% "
+                         f"anyway — its price did not change "
+                         f"(₹{price_before:.0f} → ₹{price_after:.0f}), so the "
+                         f"price did not cause this fall.")
     line += " Demo data is small, so this is a hint, not proof."
     return {"status": "ok", "product": product,
             "change_date": str(change_date),
@@ -159,6 +175,14 @@ def price_change_effect(clean, product=PRODUCT, change_date=CHANGE_DATE,
             "units_change_pct": units_change,
             "revenue_change_pct": revenue_change,
             "table": table, "control": control_row, "line": line}
+
+
+def price_change_effect_2(clean):
+    # Experiment #2 (placebo): Sugar 1kg, same 1 Oct date, Rice 1kg as
+    # the control. Sugar's price never changed, so a flat price is the
+    # correct answer — any move in its units is not a price effect.
+    return price_change_effect(clean, product=PRODUCT2,
+                               control=CONTROL2)
 
 
 # Run the experiment on a file from the command line.
@@ -187,3 +211,7 @@ if __name__ == "__main__":
               f"{c['units_change_pct']:+.1f}%, revenue/day "
               f"{c['revenue_change_pct']:+.1f}%")
     print(result["line"])
+    # Experiment #2 (placebo): Sugar 1kg, no price change.
+    result2 = price_change_effect_2(clean)
+    if result2["status"] == "ok":
+        print(result2["line"])

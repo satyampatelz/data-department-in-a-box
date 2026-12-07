@@ -139,6 +139,7 @@ Results on the demo file, at a glance:
 | Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
 | Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–17, MAPE 27%) |
 | Price experiment #1 (`ml/price_experiment.py`) | Mustard Oil 1L +10% (₹180 → ₹198) from 1 Oct: units/day 0.59 → 0.58 (−1%), revenue/day ₹106 → ₹115 (+8%). Cooking Oil 1L (no price change) units/day rose 32% in the same weeks, so the price rise may have held mustard oil back. Festival days (18) left out. Demo data is small, so this is a hint, not proof. |
+| Price experiment #2 — placebo (`ml/price_experiment.py`) | Sugar 1kg, price NEVER changed (₹45 → ₹45 from 1 Oct), yet units/day fell 43% (1.23 → 0.70) while control Rice 1kg rose 56% — so the fall is NOT a price effect, and the line says so. (This also fixed a bug: the old line blamed "the price rise" for every product, even one whose price never changed.) |
 | Break-even (`ml/break_even.py`) | Selling the report at ₹99 each with ₹500/month fixed cost: 6 reports a month (6 shops, one report each) cover the costs; 10 reports make ₹490 a month. The shop owner running it themselves pays ₹0, so their break-even is 0. Demo prices — put your real price and costs in. |
 
 1. **Forecasting (`ml/forecast.py`).** The method is picked by how much

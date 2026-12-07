@@ -259,6 +259,25 @@ def test_price_experiment_mustard_oil():
     assert "hint, not proof" in result["line"], result["line"]
 
 
+def test_price_experiment_sugar_placebo():
+    # (l2) Price experiment #2 (placebo): Sugar 1kg had NO price change
+    # (Rs 45 before and after 1 Oct), so the method must report a flat
+    # price and must NOT blame the price for the units fall. Real demo
+    # numbers: units/day 1.23 -> 0.70 (-43%), control Rice 1kg +56%.
+    from ml.price_experiment import price_change_effect_2
+    clean, _ = load_demo()
+    result = price_change_effect_2(clean)
+    assert result["status"] == "ok", f"placebo failed: {result}"
+    assert result["price_before"] == 45.0, result["price_before"]
+    assert result["price_after"] == 45.0, result["price_after"]
+    before, after = result["table"]
+    assert before["units_per_day"] == 1.23, before
+    assert after["units_per_day"] == 0.70, after
+    assert result["control"]["units_change_pct"] > 0, result["control"]
+    assert "held it back" not in result["line"], result["line"]
+    assert "price did not cause this fall" in result["line"], result["line"]
+
+
 def test_price_experiment_synthetic_numbers():
     # (l) The same maths on a tiny frame with known numbers: 10 days at
     # 2 units/day for Rs 100, then 10 days at 1 unit/day for Rs 110.
@@ -429,6 +448,7 @@ if __name__ == "__main__":
              test_arima_forecast_is_a_range_and_compared,
              test_arima_short_history_no_forecast,
              test_price_experiment_mustard_oil,
+             test_price_experiment_sugar_placebo,
              test_price_experiment_synthetic_numbers,
              test_break_even_synthetic_numbers,
              test_break_even_demo_defaults,
