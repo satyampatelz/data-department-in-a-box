@@ -7,7 +7,7 @@ import sys
 # Let this file run on its own: python pipeline.py ...
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from agents.analyst import HisaabAgent
+from agents.analyst import HisaabAgent, inr
 from agents.checker import SawaalAgent
 from agents.cleaner import SafaiAgent
 from agents.reporter import BataoAgent
@@ -95,6 +95,20 @@ def run_all(path, use_llm=True):
             "clean_result": clean_result, "analysis": analysis,
             "check_result": check, "ml_result": ml_result,
             "report": report}
+
+
+def result_summary(analysis, check_result, report=None):
+    # "Result — ek nazar me": grand total, profit, 3 faisle, Verified
+    # stamp. One small dict, so the app shows it at the top and the
+    # tests can check it without running Streamlit.
+    verified = bool(check_result and check_result.get("verified"))
+    return {"grand_total": inr(analysis["grand_total"]),
+            "total_profit": inr(analysis["total_profit"]),
+            "margin_pct": round(analysis["margin_pct"], 1),
+            "decision_lines": list(analysis["decision_lines"]),
+            "verified": verified,
+            "stamp": check_result.get("stamp") if check_result else None,
+            "has_report": report is not None}
 
 
 def save_anomalies_csv(anomalies, folder):

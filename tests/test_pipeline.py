@@ -12,7 +12,8 @@ sys.path.insert(0, BASE)
 
 import pandas as pd
 
-from pipeline import run_all, save_anomalies_csv, save_report_files
+from pipeline import (result_summary, run_all, save_anomalies_csv,
+                      save_report_files)
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
 
@@ -95,6 +96,27 @@ def test_missing_date_column_gives_hindi_message():
     assert "date" in result["message"], result["message"]
 
 
+def test_result_summary_at_a_glance():
+    # The glance box shows the same numbers as the analysis: grand total,
+    # profit, 3 decision lines, and the Verified stamp from the Checker.
+    result = run_all(DEMO, use_llm=False)
+    assert result["status"] == "ok", result.get("message")
+    glance = result_summary(result["analysis"], result["check_result"],
+                            result["report"])
+    assert glance["grand_total"] == "₹2,51,824", glance
+    assert glance["total_profit"] == "₹37,138", glance
+    assert glance["margin_pct"] == 14.7, glance
+    assert len(glance["decision_lines"]) == 3, glance["decision_lines"]
+    assert glance["verified"] is True, glance
+    assert glance["stamp"] == "Verified ✓", glance
+    assert glance["has_report"] is True
+    # Without a Checker run there is no stamp — never pretend Verified.
+    no_check = result_summary(result["analysis"], None, None)
+    assert no_check["verified"] is False
+    assert no_check["stamp"] is None
+    assert no_check["has_report"] is False
+
+
 def test_anomalies_csv_written_next_to_report():
     # Demo file ki 12 anomalies anomalies.csv me aati hain, report ke
     # saath wale folder me. Sugar stock-out wali row bhi honi chahiye.
@@ -151,6 +173,7 @@ if __name__ == "__main__":
              test_missing_product_column_gives_hindi_message,
              test_anomalies_csv_written_next_to_report,
              test_anomalies_csv_empty_returns_none,
+             test_result_summary_at_a_glance,
              test_save_report_files_to_output_folder]
     failed = 0
     for test in tests:

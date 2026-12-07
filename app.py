@@ -13,7 +13,7 @@ from ml.anomaly import detect_anomalies
 from ml.basket import basket_analysis
 from ml.break_even import break_even
 from ml.forecast import HONESTY_LINE, forecast_sales, forecast_top_products
-from pipeline import run_all
+from pipeline import result_summary, run_all
 from utils.file_reader import read_file
 from utils.schema import map_columns
 
@@ -77,6 +77,38 @@ if uploaded is not None:
                 st.write(message)
             st.success("Ho gaya — neeche Safai, Hisaab, Sawaal, ML aur "
                        "Report, sab dikh raha hai.")
+
+    # Result — ek nazar me: faisle + Verified stamp + downloads, upar hi.
+    # (Neeche poora detail bhi hai, ye sirf upar ka short box hai.)
+    if all(k in st.session_state for k in
+           ("analysis", "check_result", "report")):
+        glance = result_summary(st.session_state["analysis"],
+                                st.session_state["check_result"],
+                                st.session_state["report"])
+        st.subheader("Result — ek nazar me")
+        st.write(f"Kul sales: **{glance['grand_total']}** | "
+                 f"Kul profit: **{glance['total_profit']}** "
+                 f"(margin **{glance['margin_pct']:.1f}%**)")
+        for line in glance["decision_lines"]:
+            st.write(f"- {line}")
+        if glance["verified"]:
+            st.success(f"{glance['stamp']} — Sawaal Agent ne sab "
+                       "numbers dobara gine.")
+        else:
+            st.error("Not verified — Sawaal Agent ko kuchh gadbad mili.")
+        st.download_button("Excel report download karo",
+                           st.session_state["report"]["workbook_bytes"],
+                           file_name="dukaan_report.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument."
+                                "spreadsheetml.sheet")
+        st.download_button(
+            "Hindi summary download karo",
+            st.session_state["report"]["summary_hindi"].encode("utf-8"),
+            file_name="summary_hindi.txt", mime="text/plain")
+        st.download_button(
+            "English summary download karo",
+            st.session_state["report"]["summary_english"].encode("utf-8"),
+            file_name="summary_english.txt", mime="text/plain")
 
     # Pass 2: clean the file. Saved, so the page does not forget it.
     if st.button("Clean karo"):
