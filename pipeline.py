@@ -88,7 +88,7 @@ def run_all(path, use_llm=True):
     # Step 5: Batao — Excel report + Hindi/English summary.
     report = BataoAgent(use_llm=use_llm).report(
         clean_result, analysis, check,
-        forecast, top_products)
+        forecast, top_products, pairs)
 
     steps = ["Safai", "Hisaab", "Sawaal", "ML", "Report"]
     return {"status": "ok", "steps": steps, "messages": ml_notes,

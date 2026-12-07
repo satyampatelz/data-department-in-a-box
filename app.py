@@ -227,7 +227,8 @@ if uploaded is not None:
                 report = BataoAgent(use_llm=not no_llm).report(
                     st.session_state["clean_result"], a,
                     st.session_state.get("check_result"),
-                    ml.get("forecast"), ml.get("top_products"))
+                    ml.get("forecast"), ml.get("top_products"),
+                    ml.get("pairs"))
                 st.session_state["report"] = report
 
             if "report" in st.session_state:

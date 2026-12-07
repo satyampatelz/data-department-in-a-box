@@ -142,6 +142,25 @@ def test_no_llm_mode():
     assert len(result["workbook_bytes"]) > 10000, "workbook bytes look too small"
 
 
+def test_basket_pairs_appear_in_both_summaries():
+    # Basket pairs used to live only in the app. Now they are in both
+    # summaries too, with bills and confidence. No pairs = no section.
+    from ml.basket import basket_analysis
+    analysis, clean_result, check = load_all()
+    pairs = basket_analysis(clean_result["cleaned"])
+    assert len(pairs) == 2, pairs
+    result = BataoAgent(use_llm=False).report(clean_result, analysis, check,
+                                              pairs=pairs)
+    for text in (result["summary_hindi"], result["summary_english"]):
+        assert "Rice 1kg + Atta 10kg" in text, text
+        assert "11 bills" in text, text
+        assert "40%" in text, text
+        assert "Biscuits 200g + Sugar 1kg" in text, text
+    plain = BataoAgent(use_llm=False).report(clean_result, analysis, check)
+    assert "Saath me bikta hai" not in plain["summary_hindi"], plain
+    assert "Bought together" not in plain["summary_english"], plain
+
+
 def test_workbook_without_checker():
     # If the Checker has not run yet, the workbook still builds and the
     # Dashboard says so plainly instead of pretending it was verified.
@@ -161,6 +180,7 @@ if __name__ == "__main__":
              test_summaries_both_languages,
              test_template_fallback_with_no_key,
              test_no_llm_mode,
+             test_basket_pairs_appear_in_both_summaries,
              test_workbook_without_checker]
     failed = 0
     for test in tests:

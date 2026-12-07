@@ -54,10 +54,11 @@ class BataoAgent:
         self.use_llm = use_llm
 
     # Collect the facts the summaries need, from the other three agents.
-    def _facts(self, clean_result, analysis, check_report):
+    def _facts(self, clean_result, analysis, check_report, pairs=None):
         clean = clean_result["cleaned"]
         profile = clean_result["profile"]
         facts = {}
+        facts["pairs"] = pairs or []
         facts["rows_in"] = int(profile["rows_in"])
         facts["rows_out"] = int(profile["rows_out"])
         facts["duplicates"] = int(profile["duplicates_removed"])
@@ -121,6 +122,11 @@ class BataoAgent:
         if facts["dead_names"]:
             lines.append(f"Dead stock: {facts['dead_rupees']} ka stock pada hai "
                          "jo bik nahi raha.")
+        if facts["pairs"]:
+            lines.append("Saath me bikta hai:")
+            for pair in facts["pairs"]:
+                lines.append(f"- {pair['a']} + {pair['b']} — {pair['bills']} bills "
+                             f"({pair['confidence_pct']:.0f}%). {pair['decision']}")
         check = facts["check_report"]
         if check is None:
             lines.append("Sawaal Agent ne abhi check nahi kiya.")
@@ -159,6 +165,11 @@ class BataoAgent:
         if facts["dead_names"]:
             lines.append(f"Dead stock: {facts['dead_rupees']} of stock is lying "
                          "unsold.")
+        if facts["pairs"]:
+            lines.append("Bought together:")
+            for pair in facts["pairs"]:
+                lines.append(f"- {pair['a']} + {pair['b']} — {pair['bills']} bills "
+                             f"({pair['confidence_pct']:.0f}%). {pair['decision']}")
         check = facts["check_report"]
         if check is None:
             lines.append("The Checker has not run yet.")
@@ -253,8 +264,9 @@ class BataoAgent:
         return True
 
     # Build both summaries. Templates first, LLM only as a wording upgrade.
-    def build_summary(self, clean_result, analysis, check_report=None):
-        facts = self._facts(clean_result, analysis, check_report)
+    def build_summary(self, clean_result, analysis, check_report=None,
+                      pairs=None):
+        facts = self._facts(clean_result, analysis, check_report, pairs)
         hindi = self._summary_hindi_template(facts, analysis["decision_lines"])
         english = self._summary_english_template(
             facts, self._decision_lines_english(analysis))
@@ -588,8 +600,9 @@ class BataoAgent:
 
     # Run the whole Reporter: workbook + both summaries.
     def report(self, clean_result, analysis, check_report=None,
-               forecast=None, top_products=None):
-        summary = self.build_summary(clean_result, analysis, check_report)
+               forecast=None, top_products=None, pairs=None):
+        summary = self.build_summary(clean_result, analysis, check_report,
+                                     pairs)
         workbook = self.build_workbook(clean_result, analysis, check_report,
                                        forecast, top_products)
         return {"summary_hindi": summary["hindi"],
@@ -618,11 +631,13 @@ if __name__ == "__main__":
     analysis = HisaabAgent().analyse(clean_result["cleaned"], stock)
     check = SawaalAgent().verify(analysis, clean_result, path)
     # The ML step: forecast + product forecasts, for the Forecast sheet.
+    from ml.basket import basket_analysis
     from ml.forecast import forecast_sales, forecast_top_products
     forecast = forecast_sales(clean_result["cleaned"])
     top_products = forecast_top_products(clean_result["cleaned"], analysis)
+    pairs = basket_analysis(clean_result["cleaned"])
     result = BataoAgent(use_llm=use_llm).report(clean_result, analysis, check,
-                                                forecast, top_products)
+                                                forecast, top_products, pairs)
     with open("report.xlsx", "wb") as f:
         f.write(result["workbook_bytes"])
     with open("summary_hindi.txt", "w", encoding="utf-8") as f:
