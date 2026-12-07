@@ -12,7 +12,7 @@ sys.path.insert(0, BASE)
 
 import pandas as pd
 
-from pipeline import run_all, save_report_files
+from pipeline import run_all, save_anomalies_csv, save_report_files
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
 
@@ -95,6 +95,30 @@ def test_missing_date_column_gives_hindi_message():
     assert "date" in result["message"], result["message"]
 
 
+def test_anomalies_csv_written_next_to_report():
+    # Demo file ki 12 anomalies anomalies.csv me aati hain, report ke
+    # saath wale folder me. Sugar stock-out wali row bhi honi chahiye.
+    result = run_all(DEMO, use_llm=False)
+    assert result["status"] == "ok", result.get("message")
+    anomalies = result["ml_result"]["anomalies"]
+    assert len(anomalies) == 12, len(anomalies)
+    folder = tempfile.mkdtemp()
+    path = save_anomalies_csv(anomalies, folder)
+    assert path is not None and os.path.exists(path), path
+    text = open(path, encoding="utf-8").read()
+    assert text.splitlines()[0] == "Date,What,Cause,Action", text
+    assert len(text.splitlines()) == 13, text  # header + 12 rows
+    assert "Sugar 1kg" in text, text
+    assert "Order stock" in text, text
+
+
+def test_anomalies_csv_empty_returns_none():
+    # Koi anomaly na ho to file nahi banti, None milta hai.
+    folder = tempfile.mkdtemp()
+    assert save_anomalies_csv([], folder) is None
+    assert not os.path.exists(os.path.join(folder, "anomalies.csv"))
+
+
 def test_save_report_files_to_output_folder():
     # --output folder: report + both summaries land in that folder.
     result = run_all(DEMO, use_llm=False)
@@ -125,6 +149,8 @@ if __name__ == "__main__":
              test_short_history_no_forecast_but_rest_works,
              test_missing_date_column_gives_hindi_message,
              test_missing_product_column_gives_hindi_message,
+             test_anomalies_csv_written_next_to_report,
+             test_anomalies_csv_empty_returns_none,
              test_save_report_files_to_output_folder]
     failed = 0
     for test in tests:

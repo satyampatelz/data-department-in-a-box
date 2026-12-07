@@ -97,6 +97,25 @@ def run_all(path, use_llm=True):
             "report": report}
 
 
+def save_anomalies_csv(anomalies, folder):
+    # Anomalies ki list ko CSV me likho: date, kya, wajah, kya karna hai.
+    # Koi anomaly na ho to file nahi banti, None milta hai.
+    if not anomalies:
+        return None
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "anomalies.csv")
+    rows = []
+    for item in anomalies:
+        what = ("whole shop" if item["level"] == "day"
+                else f"{item['product']} ({item['city']})")
+        rows.append({"Date": str(item["date"].date()), "What": what,
+                     "Cause": item["cause"], "Action": item["action"]})
+    import pandas as pd
+
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def save_report_files(report, folder):
     # Report ki 3 files ek folder me likho. Folder na ho to bana do.
     # Returns the 3 paths, so the caller can print them.
@@ -149,3 +168,8 @@ if __name__ == "__main__":
     paths = save_report_files(result["report"], out_folder)
     for label, p in paths.items():
         print(f"{label}: {p}")
+    anomalies_path = save_anomalies_csv(result["ml_result"]["anomalies"],
+                                        out_folder)
+    if anomalies_path:
+        print(f"anomalies: {anomalies_path} "
+              f"({len(result['ml_result']['anomalies'])} rows)")
