@@ -1,6 +1,7 @@
 # Read a messy shop file: CSV, Excel, TSV. Never guess, report problems plainly.
 import csv
 import os
+import re
 
 import pandas as pd
 
@@ -8,6 +9,23 @@ import pandas as pd
 READABLE = {".csv", ".xlsx", ".xls", ".tsv", ".txt"}
 # Encodings to try, in order.
 ENCODINGS = ["utf-8", "utf-8-sig", "latin-1"]
+
+
+def _dedupe_columns(df):
+    # Same column name twice (two "Amount" columns): pandas renames the
+    # second one "Amount.1", which then shows up as an unknown column.
+    # Keep the first one only — a duplicate column is a copy, not new data.
+    # Note: the ".1" suffix IS the pandas rename, so strip it to spot the dup.
+    seen = set()
+    keep = []
+    for col in df.columns:
+        match = re.match(r"^(.*)\.\d+$", str(col))
+        base = match.group(1) if match else col
+        if match and base in seen:
+            continue  # pandas-renamed copy of a column we already kept
+        seen.add(base)
+        keep.append(col)
+    return df[keep]
 
 
 def _read_csv(path, encoding):
@@ -19,8 +37,8 @@ def _read_csv(path, encoding):
         sep = dialect.delimiter
     except csv.Error:
         sep = ","
-    return pd.read_csv(path, sep=sep, encoding=encoding, dtype=str,
-                       keep_default_na=False)
+    return _dedupe_columns(pd.read_csv(path, sep=sep, encoding=encoding,
+                                       dtype=str, keep_default_na=False))
 
 
 def read_file(path):
@@ -46,6 +64,7 @@ def read_file(path):
     if ext in (".tsv", ".txt"):
         df = pd.read_csv(path, sep="\t", encoding="utf-8", dtype=str,
                          keep_default_na=False)
+        df = _dedupe_columns(df)
         return {"file_type": ext, "sheets": {"Sheet1": df},
                 "main_sheet": "Sheet1", "main": df}
     # Excel: read ALL sheets. The sheet with the most data rows is the main sales sheet.
@@ -53,8 +72,8 @@ def read_file(path):
     xls = pd.ExcelFile(path, engine=engine)
     sheets = {}
     for name in xls.sheet_names:
-        sheets[name] = pd.read_excel(xls, sheet_name=name, dtype=str,
-                                     keep_default_na=False)
+        sheets[name] = _dedupe_columns(pd.read_excel(
+            xls, sheet_name=name, dtype=str, keep_default_na=False))
     main_sheet = max(sheets, key=lambda n: len(sheets[n]))
     return {"file_type": ext, "sheets": sheets,
             "main_sheet": main_sheet, "main": sheets[main_sheet]}

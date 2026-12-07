@@ -288,7 +288,8 @@ ml/price_experiment.py  # Price experiment: before/after a price change, festiva
 ml/break_even.py        # Break-even: how many reports a month cover the fixed cost
 ml/__init__.py          # Lets the app and tests import the ml package
 utils/festivals.py      # Indian festival dates 2025–2027 (Diwali, Holi, Eid, Chhath, Durga Puja)
-utils/file_reader.py    # CSV / Excel / TSV, encoding detection, all sheets
+utils/file_reader.py    # CSV / Excel / TSV, encoding detection, all sheets,
+                        # duplicate columns dropped (first one kept)
 utils/schema.py         # Column mapping: Hindi + English + typos, fuzzy match
 utils/parse_dates.py    # Dates: all formats, Excel serials, Hindi months, DD/MM
 utils/parse_numbers.py  # Rupees: ₹, Rs, Indian commas, lakh/k, negatives
@@ -307,7 +308,9 @@ tests/test_ml.py         # Tests: holdout + rupee scores, baseline rule, short h
                         # Forecast sheet lists all methods
 tests/test_pipeline.py   # Tests: one-click demo end-to-end, missing amount/date/product
                         # column, empty file, short history — all give plain Hindi
-                        # messages, never a crash
+                        # messages, never a crash; --output folder, anomalies.csv
+tests/test_file_reader.py # Tests: duplicate columns (CSV + Excel) keep the
+                        # first one only, normal files unaffected
 ```
 
 ## Cost

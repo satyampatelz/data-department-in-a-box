@@ -1,0 +1,75 @@
+# Tests for the file reader. Run: python tests/test_file_reader.py
+# No extra library needed, plain Python only.
+import os
+import sys
+import tempfile
+
+# Project root is one folder above this file.
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)
+
+import pandas as pd
+
+from utils.file_reader import read_file
+
+
+def _write_csv(text):
+    # Write CSV text to a temp file, return the path.
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv",
+                                      mode="w", encoding="utf-8")
+    tmp.write(text)
+    tmp.close()
+    return tmp.name
+
+
+def test_duplicate_columns_keep_first_only():
+    # Two "Amount" columns: the first one wins, the copy is dropped.
+    # Before this fix pandas renamed the copy "Amount.1", which showed up
+    # as an unknown column in the health report.
+    path = _write_csv("Date,Product,City,Amount,Amount\n"
+                      "01/08/2026,Rice 1kg,Patna,100,999\n"
+                      "02/08/2026,Rice 1kg,Patna,200,888\n")
+    main = read_file(path)["main"]
+    assert list(main.columns) == ["Date", "Product", "City", "Amount"], \
+        list(main.columns)
+    assert main["Amount"].tolist() == ["100", "200"], main["Amount"].tolist()
+
+
+def test_duplicate_columns_in_excel_too():
+    # Same rule for Excel: the copy column is dropped, first values kept.
+    path = os.path.join(tempfile.mkdtemp(), "dup.xlsx")
+    frame = pd.DataFrame([["01/08/2026", "Rice 1kg", "Patna", 100, 999],
+                          ["02/08/2026", "Rice 1kg", "Patna", 200, 888]],
+                         columns=["Date", "Product", "City", "Amount",
+                                  "Amount"])
+    frame.to_excel(path, index=False)
+    main = read_file(path)["main"]
+    assert list(main.columns) == ["Date", "Product", "City", "Amount"], \
+        list(main.columns)
+    assert main["Amount"].tolist() == ["100", "200"], main["Amount"].tolist()
+
+
+def test_normal_file_unaffected():
+    # No duplicates: columns come back exactly as written.
+    path = _write_csv("Date,Product,City,Amount\n"
+                      "01/08/2026,Rice 1kg,Patna,100\n")
+    main = read_file(path)["main"]
+    assert list(main.columns) == ["Date", "Product", "City", "Amount"], \
+        list(main.columns)
+    assert main["Amount"].tolist() == ["100"]
+
+
+if __name__ == "__main__":
+    tests = [test_duplicate_columns_keep_first_only,
+             test_duplicate_columns_in_excel_too,
+             test_normal_file_unaffected]
+    failed = 0
+    for test in tests:
+        try:
+            test()
+            print(f"PASS: {test.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL: {test.__name__} — {e}")
+    print(f"\n{len(tests) - failed}/{len(tests)} tests passed.")
+    sys.exit(1 if failed else 0)
