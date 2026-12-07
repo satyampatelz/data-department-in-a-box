@@ -286,6 +286,38 @@ def test_price_experiment_synthetic_numbers():
     assert result["control"] is None, result
 
 
+def test_break_even_synthetic_numbers():
+    # (m) Break-even on known numbers: Rs 1,000 fixed cost, Rs 100 per
+    # report, Rs 0 per report. 10 reports exactly cover it, 20 make Rs 1,000.
+    from ml.break_even import break_even
+    result = break_even(fixed_cost=1000.0, price_per_report=100.0,
+                        variable_cost=0.0)
+    assert result["status"] == "ok", result
+    assert result["reports_needed"] == 10, result
+    assert result["shops_needed"] == 10, result
+    by_count = {r["reports_per_month"]: r for r in result["table"]}
+    assert by_count[10]["profit"] == 0.0, by_count
+    assert by_count[20]["profit"] == 1000.0, by_count
+    assert by_count[5]["status"] == "loss", by_count
+    # Price below the per-report cost: no number of reports ever breaks even.
+    never = break_even(fixed_cost=1000.0, price_per_report=50.0,
+                       variable_cost=80.0)
+    assert never["status"] == "never", never
+
+
+def test_break_even_demo_defaults():
+    # (n) Demo prices: Rs 99 per report, Rs 500 fixed cost a month, Rs 0
+    # per report. 500 / 99 = 5.05, so 6 reports a month break even.
+    from ml.break_even import break_even
+    result = break_even()
+    assert result["status"] == "ok", result
+    assert result["reports_needed"] == 6, result
+    assert result["shops_needed"] == 6, result
+    by_count = {r["reports_per_month"]: r for r in result["table"]}
+    assert by_count[10]["profit"] == 490.0, by_count
+    assert "6 reports a month" in result["line"], result["line"]
+
+
 def test_forecast_sheet_in_workbook():
     # The workbook's 4th sheet, Forecast, shows the prediction + range +
     # holdout MAPE/MAE, and the product order quantities.
@@ -337,6 +369,8 @@ if __name__ == "__main__":
              test_arima_short_history_no_forecast,
              test_price_experiment_mustard_oil,
              test_price_experiment_synthetic_numbers,
+             test_break_even_synthetic_numbers,
+             test_break_even_demo_defaults,
              test_forecast_sheet_in_workbook]
     failed = 0
     for test in tests:

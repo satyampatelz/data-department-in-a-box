@@ -127,6 +127,7 @@ Results on the demo file, at a glance:
 | Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
 | Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%) |
 | Price experiment #1 (`ml/price_experiment.py`) | Mustard Oil 1L +10% (₹180 → ₹198) from 1 Oct: units/day 0.59 → 0.58 (−1%), revenue/day ₹106 → ₹115 (+8%). Cooking Oil 1L (no price change) units/day rose 32% in the same weeks, so the price rise may have held mustard oil back. Festival days (18) left out. Demo data is small, so this is a hint, not proof. |
+| Break-even (`ml/break_even.py`) | Selling the report at ₹99 each with ₹500/month fixed cost: 6 reports a month (6 shops, one report each) cover the costs; 10 reports make ₹490 a month. The shop owner running it themselves pays ₹0, so their break-even is 0. Demo prices — put your real price and costs in. |
 
 1. **Forecasting (`ml/forecast.py`).** The method is picked by how much
    history the file has: under 3 monthly points — no forecast, only the
@@ -251,6 +252,7 @@ ml/anomaly.py           # Anomalies: z-score + cause check + Isolation Forest se
 ml/basket.py            # Market basket: Apriori pairs with counts
 ml/arima_baseline.py    # ARIMA(1,1,1) baseline: forecast + holdout score + baseline comparison
 ml/price_experiment.py  # Price experiment: before/after a price change, festival days out, control product
+ml/break_even.py        # Break-even: how many reports a month cover the fixed cost
 ml/__init__.py          # Lets the app and tests import the ml package
 utils/festivals.py      # Indian festival dates 2025–2027 (Diwali, Holi, Eid, Chhath, Durga Puja)
 utils/file_reader.py    # CSV / Excel / TSV, encoding detection, all sheets
@@ -266,7 +268,8 @@ tests/test_reporter.py  # Tests: 4 sheets, live formulas, both summaries, LLM fa
 tests/test_ml.py         # Tests: holdout + rupee scores, baseline rule, short history,
                         # stock-out caught, Diwali = festival, bulk bill noted,
                         # basket pairs with counts, forecast is a range, Forecast sheet,
-                        # ARIMA baseline, price experiment (demo + synthetic numbers)
+                        # ARIMA baseline, price experiment (demo + synthetic numbers),
+                        # break-even (synthetic + demo prices)
 ```
 
 ## Cost
