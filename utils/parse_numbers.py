@@ -33,8 +33,11 @@ def clean_number(value):
         multiplier = 1000
         text = re.sub(r"k\s*$", "", text)
         interpreted = True
-    # Remove rupee signs and words.
-    text = text.replace("₹", "").replace("rs", "").replace("inr", "").replace("/-", "")
+    # Remove rupee signs and words. "Rs." first, then "Rs" — the other
+    # way round leaves a stray dot ("Rs. 500" -> ". 500"), which float()
+    # cannot read. That was a real bug: "Rs. 1,250.50" came back "bad".
+    text = text.replace("₹", "").replace("rs.", "").replace("rs", "")
+    text = text.replace("inr", "").replace("/-", "")
     # Remove commas (Indian grouping like 1,23,456 works the same as 123,456).
     text = text.replace(",", "").strip()
     try:

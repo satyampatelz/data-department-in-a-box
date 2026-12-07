@@ -9,6 +9,7 @@ sys.path.insert(0, BASE)
 
 from agents.cleaner import SafaiAgent
 from utils.file_reader import read_file
+from utils.parse_numbers import clean_number
 from utils.schema import map_columns
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
@@ -104,6 +105,22 @@ def test_schema_messy_headers():
         "'Amt (Rs)' did not map to amount"
 
 
+def test_rs_dot_amounts_parse():
+    # "Rs. 500" used to come back "bad" — the dot after Rs was left
+    # behind (". 500"), which float() cannot read. All of these must parse.
+    cases = {"Rs. 1,250.50": 1250.50, "Rs. 500": 500.0,
+             "Rs. 1,250/-": 1250.0, "Rs. 0.50": 0.50,
+             "Rs. 1,23,456.75": 123456.75}
+    for text, expected in cases.items():
+        number, note = clean_number(text)
+        assert number == expected, f"{text!r} -> {number} ({note})"
+        assert note == "ok", f"{text!r} note was {note}"
+    # Old shapes still work, nothing regressed.
+    assert clean_number("Rs 1,250") == (1250.0, "ok")
+    assert clean_number("1.5k") == (1500.0, "interpreted")
+    assert clean_number("(1,200)") == (-1200.0, "ok")
+
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -116,7 +133,8 @@ if __name__ == "__main__":
     tests = [test_duplicates_removed, test_city_merges,
              test_ambiguous_dates_flagged, test_missing_amounts_excluded,
              test_audit_log_complete, test_file_total_row_kept_aside,
-             test_schema_messy_headers, test_demo_has_multi_item_bills]
+             test_schema_messy_headers, test_demo_has_multi_item_bills,
+             test_rs_dot_amounts_parse]
     failed = 0
     for test in tests:
         try:

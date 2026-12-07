@@ -292,7 +292,7 @@ utils/file_reader.py    # CSV / Excel / TSV, encoding detection, all sheets,
                         # duplicate columns dropped (first one kept)
 utils/schema.py         # Column mapping: Hindi + English + typos, fuzzy match
 utils/parse_dates.py    # Dates: all formats, Excel serials, Hindi months, DD/MM
-utils/parse_numbers.py  # Rupees: ₹, Rs, Indian commas, lakh/k, negatives
+utils/parse_numbers.py  # Rupees: ₹, Rs, Rs. with dot, Indian commas, lakh/k, negatives
 utils/audit.py          # Audit log: write and read
 data/                   # Demo file + generator
 tests/test_cleaner.py   # Tests: duplicates, merges, flags, audit log
