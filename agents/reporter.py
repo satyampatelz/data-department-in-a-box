@@ -507,6 +507,17 @@ class BataoAgent:
         ws["B11"] = (f"last {forecast['holdout_days']} days "
                       f"({forecast['holdout_from']} to {forecast['holdout_to']})")
         row = 13
+        # All methods on the same holdout, so the winner is easy to check.
+        if forecast.get("all_scores"):
+            ws[f"A{row}"] = "All methods on the same holdout (MAPE):"
+            ws[f"A{row}"].font = Font(bold=True)
+            row += 1
+            for method, score in forecast["all_scores"].items():
+                mark = " (winner)" if method == forecast["method"] else ""
+                ws[f"A{row}"] = f"{method}{mark}"
+                ws[f"B{row}"] = f"{score['mape']:.1f}%"
+                row += 1
+            row += 1
         for note in forecast.get("notes", []):
             ws[f"A{row}"] = note
             row += 1

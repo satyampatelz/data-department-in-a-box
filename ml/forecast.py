@@ -221,6 +221,13 @@ def _holdout_score(series, holdout_days, method):
     if method == "ets":
         pred = _ets_forecast(train.values, holdout_days)
         return pred, actual
+    if method == "arima":
+        # Lazy import: arima_baseline imports from this file, so importing
+        # it at the top would be a circle. By now this module is loaded.
+        from ml.arima_baseline import arima_holdout_score
+
+        scored = arima_holdout_score(series, holdout_days)
+        return scored["pred"], actual
     raise ValueError(f"unknown method: {method}")
 
 
@@ -231,6 +238,7 @@ def _pick_method(series, holdout_days):
     candidates = ["seasonal_naive"]
     if n >= 30:
         candidates.append("naive_plus_trend")
+        candidates.append("arima")
     if n >= 60:
         candidates.append("lightgbm")
     if n >= 180:
@@ -290,6 +298,10 @@ def forecast_series(series, horizon_days=31, label="sales"):
         pred = _naive_with_trend(series, horizon_days)
     elif best == "ets":
         pred = _ets_forecast(series.values, horizon_days)
+    elif best == "arima":
+        from ml.arima_baseline import _arima_predict
+
+        pred = _arima_predict(series.values, horizon_days)
     else:
         pred = _seasonal_naive(series, horizon_days)
     low = np.maximum(0.0, pred + low_q)
@@ -303,10 +315,20 @@ def forecast_series(series, horizon_days=31, label="sales"):
     if best == "seasonal_naive":
         notes.append("LightGBM did not beat the simple baseline on this data, "
                      "so the forecast uses the baseline.")
+    if best == "arima":
+        notes.append("ARIMA won the holdout, so the forecast uses ARIMA — "
+                     "it beat LightGBM and the baseline on this data.")
     if len(series) < 60:
         notes.append("Forecast is rough — history is short, so the range is wide.")
+    # Every method's holdout score, so the app and the report can show all
+    # three next to each other. Only methods that actually scored count.
+    all_scores = {}
+    for method, score in scores.items():
+        if "mape" in score and score["mape"] is not None:
+            all_scores[method] = {"mape": score["mape"], "mae": score["mae"]}
     return {
         "status": "ok", "label": label, "method": best,
+        "all_scores": all_scores,
         "baseline_mape": baseline.get("mape"),
         "baseline_mae": baseline.get("mae"),
         "model_mape": chosen["mape"], "model_mae": chosen["mae"],
@@ -403,6 +425,9 @@ if __name__ == "__main__":
         sys.exit(0)
     print(f"Method: {result['method']} (baseline MAPE "
           f"{result['baseline_mape']:.1f}%, model MAPE {result['model_mape']:.1f}%)")
+    for method, score in result.get("all_scores", {}).items():
+        print(f"  {method}: MAPE {score['mape']:.1f}%, "
+              f"MAE {inr(score['mae'])} per day")
     print(f"Holdout: last {result['holdout_days']} days "
           f"({result['holdout_from']} to {result['holdout_to']})")
     print(f"MAPE {result['mape']:.1f}%, MAE {inr(result['mae'])} per day")

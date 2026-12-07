@@ -346,14 +346,61 @@ def test_forecast_sheet_in_workbook():
     assert sheet["B5"].value == round(forecast["monthly_high"]), sheet["B5"].value
     assert sheet["B7"].value == forecast["method"], sheet["B7"].value
     assert sheet["B9"].value == f"{forecast['mape']:.1f}%", sheet["B9"].value
-    # A product row: Wheat Flour 5kg Patna, order 13 units (range 9–16).
+    # A product row: Wheat Flour 5kg Patna, order 13 units (range 9–17,
+    # holdout MAPE 27% — ARIMA now competes at product level too, so the
+    # range and MAPE moved from the old 9–16 / 39.1%).
     rows = list(sheet.iter_rows(values_only=True))
     wheat = [r for r in rows if r[0] == "Wheat Flour 5kg" and r[1] == "Patna"]
     assert len(wheat) == 1, wheat
-    assert wheat[0][2] == 13 and wheat[0][3] == 9 and wheat[0][4] == 16, wheat[0]
+    assert wheat[0][2] == 13 and wheat[0][3] == 9 and wheat[0][4] == 17, wheat[0]
+    assert wheat[0][5] == "27%", wheat[0]
     # The honest line is on the sheet.
     texts = [str(r[0]) for r in rows if r[0]]
     assert any(HONESTY_LINE in t for t in texts), texts
+
+
+def test_arima_is_in_the_forecast_and_wins_on_demo():
+    # ARIMA is now a candidate inside the real forecast, not a side file.
+    # The winner is picked by holdout MAPE, and all three scores are shown.
+    clean, _ = load_demo()
+    result = forecast_sales(clean)
+    assert result["status"] == "ok", result
+    scores = result.get("all_scores", {})
+    assert "arima" in scores, f"ARIMA missing from scores: {scores}"
+    assert "lightgbm" in scores, f"LightGBM missing from scores: {scores}"
+    assert "seasonal_naive" in scores, f"baseline missing: {scores}"
+    # On the demo file ARIMA beats LightGBM and the baseline on the holdout,
+    # so the December forecast must use ARIMA.
+    assert scores["arima"]["mape"] < scores["lightgbm"]["mape"], scores
+    assert scores["arima"]["mape"] < scores["seasonal_naive"]["mape"], scores
+    assert result["method"] == "arima", result["method"]
+    assert result["mape"] == scores["arima"]["mape"], result
+    assert result["monthly_total"] > 0, result["monthly_total"]
+    assert result["monthly_low"] < result["monthly_total"] \
+        < result["monthly_high"], result
+
+
+def test_forecast_sheet_lists_all_methods():
+    # The Forecast sheet in the workbook lists every method's holdout MAPE.
+    from agents.analyst import HisaabAgent
+    from agents.reporter import BataoAgent
+
+    clean, stock = load_demo()
+    analysis = HisaabAgent().analyse(clean, stock)
+    forecast = forecast_sales(clean)
+    assert forecast["status"] == "ok", forecast
+    workbook = BataoAgent(use_llm=False).build_workbook(
+        {"cleaned": clean, "audit": [], "profile": {}},
+        analysis, None, forecast, [])
+    from openpyxl import load_workbook
+    import io
+    wb = load_workbook(io.BytesIO(workbook))
+    sheet = wb["Forecast"]
+    texts = [str(c.value) for row in sheet.iter_rows() for c in row
+             if c.value is not None]
+    assert any("arima" in t for t in texts), texts
+    assert any("lightgbm" in t for t in texts), texts
+    assert any("seasonal_naive" in t for t in texts), texts
 
 
 if __name__ == "__main__":
@@ -371,7 +418,9 @@ if __name__ == "__main__":
              test_price_experiment_synthetic_numbers,
              test_break_even_synthetic_numbers,
              test_break_even_demo_defaults,
-             test_forecast_sheet_in_workbook]
+             test_forecast_sheet_in_workbook,
+             test_arima_is_in_the_forecast_and_wins_on_demo,
+             test_forecast_sheet_lists_all_methods]
     failed = 0
     for test in tests:
         try:

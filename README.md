@@ -120,37 +120,39 @@ Results on the demo file, at a glance:
 
 | Result | Demo file |
 | --- | --- |
-| December 2026 forecast | ₹53,725, likely range ₹39,243–₹68,207 |
-| Forecast error (holdout 17–30 Nov 2026) | MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day |
-| ARIMA(1,1,1) baseline (`ml/arima_baseline.py`) | Holdout MAPE 54.5% (baseline 87.7%), December forecast ₹62,239, range ₹51,144–₹73,334 — beats LightGBM's 62.1% on the demo file, so it is the comparison to beat, not a tuned model |
+| December 2026 forecast | ₹55,419, likely range ₹44,344–₹66,495 (ARIMA — won the holdout, see below) |
+| Forecast error (holdout 17–30 Nov 2026) | MAPE 49.5% (baseline 87.7%, LightGBM 62.1%), MAE ₹1,257/day |
+| ARIMA(1,1,1) (`ml/arima_baseline.py`) | Now INSIDE the real forecast (`ml/forecast.py`): seasonal-naive, naive+trend, ARIMA and LightGBM all run on the same holdout, and the winner is picked by holdout MAPE. On the demo file ARIMA wins (49.5% vs LightGBM 62.1%, baseline 87.7%), so the December forecast uses ARIMA: ₹55,419, range ₹44,344–₹66,495. The old standalone run (`python ml/arima_baseline.py`, which does not fix the one-off ₹45,000 bulk-bill day first) scored 54.5% / ₹62,239 — same model, different (less cleaned) input. LightGBM itself did NOT get better (still 62.1%); the forecast improved only because the winner changed. |
 | Anomalies found | 12 — Sugar 1kg stock-out, ₹45,000 bulk bill (20 Sep), Durga Puja jump (22 Oct) |
 | Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
-| Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%) |
+| Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–17, MAPE 27%) |
 | Price experiment #1 (`ml/price_experiment.py`) | Mustard Oil 1L +10% (₹180 → ₹198) from 1 Oct: units/day 0.59 → 0.58 (−1%), revenue/day ₹106 → ₹115 (+8%). Cooking Oil 1L (no price change) units/day rose 32% in the same weeks, so the price rise may have held mustard oil back. Festival days (18) left out. Demo data is small, so this is a hint, not proof. |
 | Break-even (`ml/break_even.py`) | Selling the report at ₹99 each with ₹500/month fixed cost: 6 reports a month (6 shops, one report each) cover the costs; 10 reports make ₹490 a month. The shop owner running it themselves pays ₹0, so their break-even is 0. Demo prices — put your real price and costs in. |
 
 1. **Forecasting (`ml/forecast.py`).** The method is picked by how much
    history the file has: under 3 monthly points — no forecast, only the
    average and the words "History is too short for a forecast."; 30–60
-   days — seasonal-naive + linear trend; 60–180 days — LightGBM (lag 1/7/14
-   days, rolling 7/28-day means, day of week, weekend, month, festival
-   flag, price-change flag) against the seasonal-naive baseline; 180+
-   days — LightGBM + ETS, winner picked by holdout error. The holdout is
-   always the most recent 14 days (time-based split only, never random).
-   The seasonal-naive baseline is always shown next to the model — if
-   LightGBM does not beat it, the baseline is used and the output says
-   so. The score is MAPE and MAE in rupees on the holdout, never a
-   training score. The forecast is a RANGE (best guess + likely range
-   from p10–p90 of the holdout residuals), never a single number. One-off
-   bulk-bill days (one bill over 50% of the day and over 5× a normal day)
-   are replaced with the normal weekday value before training, and the
-   note says so. On the demo file: LightGBM, holdout 17–30 Nov 2026,
-   MAPE 62.1% (baseline 87.7%), MAE ₹1,641/day; December 2026 best guess
-   ₹53,725, likely range ₹39,243–₹68,207. The ARIMA(1,1,1) baseline
-   (`ml/arima_baseline.py`) is run next to it for comparison — on the
-   demo file it scores better (holdout MAPE 54.5%, December forecast
-   ₹62,239, range ₹51,144–₹73,334), so the honest comparison is
-   LightGBM vs ARIMA vs seasonal-naive, not LightGBM alone.
+   days — seasonal-naive + linear trend + ARIMA(1,1,1); 60–180 days —
+   LightGBM (lag 1/7/14 days, rolling 7/28-day means, day of week,
+   weekend, month, festival flag, price-change flag) + ARIMA, against
+   the seasonal-naive baseline; 180+ days — LightGBM + ETS + ARIMA.
+   Every candidate is scored on the same holdout and the winner is
+   picked by holdout MAPE — never by training score, never by habit.
+   All four scores are shown in the app, the report and the Forecast
+   sheet, next to the winner. The holdout is always the most recent 14
+   days (time-based split only, never random). The seasonal-naive
+   baseline is always shown next to the model — if nothing beats it,
+   the baseline is used and the output says so. The score is MAPE and
+   MAE in rupees on the holdout, never a training score. The forecast
+   is a RANGE (best guess + likely range from p10–p90 of the holdout
+   residuals), never a single number. One-off bulk-bill days (one bill
+   over 50% of the day and over 5× a normal day) are replaced with the
+   normal weekday value before training, and the note says so. On the
+   demo file: ARIMA wins the holdout (MAPE 49.5%, MAE ₹1,257/day;
+   LightGBM 62.1%, baseline 87.7%), holdout 17–30 Nov 2026; December
+   2026 best guess ₹55,419, likely range ₹44,344–₹66,495. The forecast
+   improved from the old ₹53,725 / 62.1% only because the winner
+   changed to ARIMA — LightGBM itself did not get better.
 2. **Anomaly detection (`ml/anomaly.py`).** Primary: seasonal expected
    value + z-score per (product, city, weekday). A day is flagged ONLY if
    BOTH |z| > 2.5 AND the rupee impact is big (over ₹5,000 for one
@@ -178,12 +180,12 @@ Results on the demo file, at a glance:
    low–high). Last 2 weeks the forecast was Y% wrong." Too little
    history means "not enough data for this product", never a guess.
    On the demo file: 11 of 20 top products get a forecast (e.g. Wheat
-   Flour 5kg Patna — order 13 units, range 9–16, MAPE 39.1%); the rest
+   Flour 5kg Patna — order 13 units, range 9–17, MAPE 27%); the rest
    have under 3 months of history. Product MAPEs are high (75–100% for
    sparse products) — the range next to each number says so honestly.
 
-Not built: LSTM (rejected, never), price experiment (Phase 5, later).
-ARIMA is built — see `ml/arima_baseline.py` and the table above.
+Not built: LSTM (rejected, never). ARIMA and the price experiment are
+built — see `ml/arima_baseline.py`, `ml/price_experiment.py` and the table above.
 
 ## The golden rule
 
@@ -199,7 +201,21 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Then upload a sales file (CSV or Excel). Or run the agents directly:
+Then upload a sales file (CSV or Excel). One click does everything:
+**"Sab kuch karo"** runs Clean → Hisaab → Sawaal → ML → Report in
+order, and every step stays on the screen. The separate buttons still
+work if you want one step at a time. Or run the same pipeline from the
+command line (no browser needed):
+
+```bash
+python pipeline.py data/demo_shop_sales.xlsx --no-llm
+```
+
+It writes `report.xlsx`, `summary_hindi.txt` and
+`summary_english.txt` in the folder. If the file is empty, or a needed
+column (date, product, city, amount) is missing, or there is under 30
+days of history, it says so in plain Hindi instead of crashing — the
+rest still runs where it can. Or run the agents one by one:
 
 ```bash
 python agents/cleaner.py data/demo_shop_sales.xlsx
@@ -226,6 +242,7 @@ python tests/test_analyst.py
 python tests/test_checker.py
 python tests/test_reporter.py
 python tests/test_ml.py
+python tests/test_pipeline.py
 ```
 
 ## Demo data
@@ -243,6 +260,7 @@ planted price rise. `data/make_demo_data.py` rebuilds it.
 
 ```
 app.py                  # Streamlit UI: upload, health report, clean, analysis, checker, report
+pipeline.py             # One-click run: Clean -> Hisaab -> Sawaal -> ML -> Report, with plain Hindi messages for bad files
 agents/cleaner.py       # Safai Agent (two passes: Profile, then Clean)
 agents/analyst.py       # Hisaab Agent (totals, ABC, margin, dead stock, reorder)
 agents/checker.py       # Sawaal Agent (independent recomputation, Checker loop)
@@ -269,7 +287,12 @@ tests/test_ml.py         # Tests: holdout + rupee scores, baseline rule, short h
                         # stock-out caught, Diwali = festival, bulk bill noted,
                         # basket pairs with counts, forecast is a range, Forecast sheet,
                         # ARIMA baseline, price experiment (demo + synthetic numbers),
-                        # break-even (synthetic + demo prices)
+                        # break-even (synthetic + demo prices),
+                        # ARIMA inside the real forecast (winner by holdout MAPE),
+                        # Forecast sheet lists all methods
+tests/test_pipeline.py   # Tests: one-click demo end-to-end, missing amount/date/product
+                        # column, empty file, short history — all give plain Hindi
+                        # messages, never a crash
 ```
 
 ## Cost

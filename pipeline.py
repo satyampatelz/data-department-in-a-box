@@ -1,0 +1,134 @@
+# One-click run: Clean -> Hisaab -> Sawaal -> ML -> Report.
+# Sab kuch ek baar me. Koi step fail ho to saaf Hindi me batata hai,
+# crash nahi karta. Streamlit app ka "Sab kuch karo" button bhi yahi chalata hai.
+import os
+import sys
+
+# Let this file run on its own: python pipeline.py ...
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from agents.analyst import HisaabAgent
+from agents.checker import SawaalAgent
+from agents.cleaner import SafaiAgent
+from agents.reporter import BataoAgent
+from ml.anomaly import detect_anomalies
+from ml.basket import basket_analysis
+from ml.forecast import forecast_sales, forecast_top_products
+from utils.file_reader import read_file
+
+# Hisaab ke liye ye columns chahiye. Inme se ek bhi na ho to aage
+# badhne ka matlab nahi — guess karke total nahi banate.
+NEEDED_COLUMNS = ["amount", "product", "city", "date"]
+COLUMN_HINDI = {"amount": "rakam (amount)", "product": "product ka naam",
+                "city": "city", "date": "date"}
+# Forecast ke liye kam se kam itne din ka data chahiye.
+MIN_FORECAST_DAYS = 30
+
+
+def _error(message):
+    # Ek hi shape har error ke liye: status + saaf Hindi message.
+    return {"status": "error", "message": message}
+
+
+def run_all(path, use_llm=True):
+    # Poora department ek baar me chalao. Returns a dict with every step's
+    # result, ya status "error" + Hindi message agar file hi kaam ki nahi.
+    try:
+        data = read_file(path)
+    except ValueError as error:
+        return _error(str(error))
+    main = data["main"]
+    if len(main) == 0:
+        return _error("File khali hai — ek bhi row nahi mili. "
+                      "Sales wali rows daal kar dobara try karo.")
+    stock = None
+    for name, sheet in data["sheets"].items():
+        if "stock" in name.lower():
+            stock = sheet
+
+    # Step 1: Safai — clean karo.
+    clean_result = SafaiAgent().clean(main)
+    clean = clean_result["cleaned"]
+    if len(clean) == 0:
+        return _error("Safai ke baad ek bhi row nahi bachi — saari rows me "
+                      "rakam hi nahi thi. File me rakam wala column check karo.")
+    missing = [c for c in NEEDED_COLUMNS if c not in clean.columns]
+    if missing:
+        names = ", ".join(COLUMN_HINDI[c] for c in missing)
+        return _error(f"File me ye column nahi mila: {names}. "
+                      "Column ka naam check karo — 'date', 'product', 'city' "
+                      "aur rakam wala column hona chahiye. Bina inke hisaab "
+                      "nahi ban sakta, isliye aage nahi badha.")
+
+    # Step 2: Hisaab — cleaned data ko gino.
+    analysis = HisaabAgent().analyse(clean, stock)
+
+    # Step 3: Sawaal — Checker dobara gine, independent.
+    check = SawaalAgent().verify(analysis, clean_result, path)
+
+    # Step 4: ML — forecast, anomalies, basket, product forecast.
+    # History chhoti ho to forecast mana kar deta hai, baaki ML chalta hai.
+    forecast = forecast_sales(clean)
+    ml_notes = []
+    if forecast.get("status") != "ok":
+        n_days = forecast.get("series_info", {}).get("n_days", 0)
+        if n_days and n_days < MIN_FORECAST_DAYS:
+            ml_notes.append(f"Sirf {n_days} din ka data hai — forecast ke "
+                            "liye kam se kam 30 din chahiye, isliye agle "
+                            "mahine ka andaza nahi bana.")
+        else:
+            ml_notes.append("Forecast nahi bana: "
+                            + forecast.get("reason", ""))
+    top_products = forecast_top_products(clean, analysis)
+    anomalies = detect_anomalies(clean, stock)
+    pairs = basket_analysis(clean)
+    ml_result = {"forecast": forecast, "top_products": top_products,
+                 "anomalies": anomalies, "pairs": pairs, "notes": ml_notes}
+
+    # Step 5: Batao — Excel report + Hindi/English summary.
+    report = BataoAgent(use_llm=use_llm).report(
+        clean_result, analysis, check,
+        forecast, top_products)
+
+    steps = ["Safai", "Hisaab", "Sawaal", "ML", "Report"]
+    return {"status": "ok", "steps": steps, "messages": ml_notes,
+            "clean_result": clean_result, "analysis": analysis,
+            "check_result": check, "ml_result": ml_result,
+            "report": report}
+
+
+# Run the whole pipeline on a file from the command line.
+# Writes report.xlsx, summary_hindi.txt and summary_english.txt.
+if __name__ == "__main__":
+    path = sys.argv[1]
+    use_llm = "--no-llm" not in sys.argv
+    result = run_all(path, use_llm=use_llm)
+    if result["status"] != "ok":
+        print(result["message"])
+        sys.exit(0)
+    for step in result["steps"]:
+        print(f"{step} ho gaya.")
+    for message in result["messages"]:
+        print(f"Note: {message}")
+    check = result["check_result"]
+    print("Checker:", "Verified" if check["verified"] else "NOT verified")
+    forecast = result["ml_result"]["forecast"]
+    if forecast.get("status") == "ok":
+        from agents.analyst import inr
+
+        print(f"Method: {forecast['method']} "
+              f"(baseline MAPE {forecast['baseline_mape']:.1f}%, "
+              f"model MAPE {forecast['model_mape']:.1f}%)")
+        for method, score in forecast.get("all_scores", {}).items():
+            print(f"  {method}: MAPE {score['mape']:.1f}%, "
+                  f"MAE {inr(score['mae'])} per day")
+        print(f"{forecast['month_label']}: best guess "
+              f"{inr(forecast['monthly_total'])}, likely range "
+              f"{inr(forecast['monthly_low'])}–{inr(forecast['monthly_high'])}")
+    with open("report.xlsx", "wb") as f:
+        f.write(result["report"]["workbook_bytes"])
+    with open("summary_hindi.txt", "w", encoding="utf-8") as f:
+        f.write(result["report"]["summary_hindi"])
+    with open("summary_english.txt", "w", encoding="utf-8") as f:
+        f.write(result["report"]["summary_english"])
+    print("report.xlsx, summary_hindi.txt, summary_english.txt likh diye.")

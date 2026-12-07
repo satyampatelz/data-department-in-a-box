@@ -12,6 +12,7 @@ from agents.reporter import BataoAgent
 from ml.anomaly import detect_anomalies
 from ml.basket import basket_analysis
 from ml.forecast import HONESTY_LINE, forecast_sales, forecast_top_products
+from pipeline import run_all
 from utils.file_reader import read_file
 from utils.schema import map_columns
 
@@ -57,6 +58,24 @@ if uploaded is not None:
     st.write("Missing values per column:", profile["missing"])
     if maybe:
         st.write("Not sure about these columns, please confirm:", maybe)
+
+    # One click: Clean -> Hisaab -> Sawaal -> ML -> Report, sab ek baar me.
+    # Har step ka result session me save hota hai, neeche wahi dikhta hai.
+    if st.button("Sab kuch karo"):
+        all_result = run_all(path)
+        if all_result["status"] != "ok":
+            st.error(all_result["message"])
+        else:
+            st.session_state["clean_result"] = all_result["clean_result"]
+            st.session_state["stock_sheet"] = stock
+            st.session_state["analysis"] = all_result["analysis"]
+            st.session_state["check_result"] = all_result["check_result"]
+            st.session_state["ml_result"] = all_result["ml_result"]
+            st.session_state["report"] = all_result["report"]
+            for message in all_result["messages"]:
+                st.write(message)
+            st.success("Ho gaya — neeche Safai, Hisaab, Sawaal, ML aur "
+                       "Report, sab dikh raha hai.")
 
     # Pass 2: clean the file. Saved, so the page does not forget it.
     if st.button("Clean karo"):
@@ -268,6 +287,15 @@ if uploaded is not None:
                              f"{f['holdout_days']} days "
                              f"({f['holdout_from']} to {f['holdout_to']}), "
                              f"off by about {inr(f['mae'])} per day.")
+                    # All three methods, side by side. The winner is picked
+                    # by holdout MAPE, never by training score.
+                    if f.get("all_scores"):
+                        st.write("Holdout MAPE — sab methods, ek saath:")
+                        for method, score in f["all_scores"].items():
+                            mark = " ← winner" if method == f["method"] else ""
+                            st.write(f"- {method}: MAPE "
+                                     f"{score['mape']:.1f}%, MAE "
+                                     f"{inr(score['mae'])} per day{mark}")
                     for note in f["notes"]:
                         st.write(f"- {note}")
                     st.write(HONESTY_LINE)

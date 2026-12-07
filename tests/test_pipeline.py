@@ -1,0 +1,123 @@
+# Tests for the one-click pipeline and messy files.
+# Run: python tests/test_pipeline.py
+# No extra library needed, plain Python only.
+import datetime
+import os
+import sys
+import tempfile
+
+# Project root is one folder above this file.
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)
+
+import pandas as pd
+
+from pipeline import run_all
+
+DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
+
+
+def _write_csv(rows, columns):
+    # Write a small CSV to a temp file, return the path.
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".csv",
+                                      mode="w", encoding="utf-8")
+    tmp.write(",".join(columns) + "\n")
+    for row in rows:
+        tmp.write(",".join(str(v) for v in row) + "\n")
+    tmp.close()
+    return tmp.name
+
+
+def _shop_rows(days=40, start=datetime.date(2026, 10, 1), amount=500.0):
+    # A small steady shop: one product, one city, one bill a day.
+    rows = []
+    for i in range(days):
+        day = start + datetime.timedelta(days=i)
+        rows.append([day, "Atta 10kg", "Patna", amount, 1, f"B{i + 1}"])
+    return rows
+
+
+COLS = ["date", "product", "city", "amount", "quantity", "bill_no"]
+
+
+def test_one_click_demo_end_to_end():
+    # Sab kuch karo on the demo file: all 5 steps run, report is written,
+    # the Checker verifies, and the forecast uses the holdout winner.
+    result = run_all(DEMO, use_llm=False)
+    assert result["status"] == "ok", result.get("message")
+    assert result["steps"] == ["Safai", "Hisaab", "Sawaal", "ML", "Report"]
+    assert result["check_result"]["verified"], result["check_result"]
+    forecast = result["ml_result"]["forecast"]
+    assert forecast["status"] == "ok", forecast
+    assert forecast["method"] == "arima", forecast["method"]
+    report = result["report"]
+    assert len(report["workbook_bytes"]) > 1000, "workbook too small"
+    assert len(report["summary_hindi"]) > 100, "Hindi summary too short"
+    assert len(report["summary_english"]) > 100, "English summary too short"
+
+
+def test_missing_amount_column_gives_hindi_message():
+    # No rakam column at all: no crash, a plain Hindi message instead.
+    path = _write_csv(_shop_rows(), ["date", "product", "city",
+                                     "quantity", "bill_no"])
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "error", result
+    assert "rakam" in result["message"], result["message"]
+    assert "crash" not in result["message"].lower()
+
+
+def test_empty_file_gives_hindi_message():
+    # Header only, zero rows: no crash, a plain Hindi message instead.
+    path = _write_csv([], COLS)
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "error", result
+    assert "khali" in result["message"], result["message"]
+
+
+def test_short_history_no_forecast_but_rest_works():
+    # Only 20 days of history: forecast says no, but the rest still runs
+    # and the Hindi note says 30 days are needed.
+    path = _write_csv(_shop_rows(days=20), COLS)
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "ok", result.get("message")
+    assert result["ml_result"]["forecast"]["status"] != "ok"
+    notes = " ".join(result["messages"])
+    assert "30 din" in notes, notes
+    assert len(result["report"]["workbook_bytes"]) > 1000
+
+
+def test_missing_date_column_gives_hindi_message():
+    # No date column: no crash, a plain Hindi message naming the column.
+    path = _write_csv([[r[1], r[2], r[3], r[4], r[5]] for r in _shop_rows()],
+                      ["product", "city", "amount", "quantity", "bill_no"])
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "error", result
+    assert "date" in result["message"], result["message"]
+
+
+def test_missing_product_column_gives_hindi_message():
+    # No product column: no crash, a plain Hindi message naming the column.
+    path = _write_csv([[r[0], r[2], r[3], r[4], r[5]] for r in _shop_rows()],
+                      ["date", "city", "amount", "quantity", "bill_no"])
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "error", result
+    assert "product" in result["message"], result["message"]
+
+
+if __name__ == "__main__":
+    tests = [test_one_click_demo_end_to_end,
+             test_missing_amount_column_gives_hindi_message,
+             test_empty_file_gives_hindi_message,
+             test_short_history_no_forecast_but_rest_works,
+             test_missing_date_column_gives_hindi_message,
+             test_missing_product_column_gives_hindi_message]
+    failed = 0
+    for test in tests:
+        try:
+            test()
+            print(f"PASS: {test.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL: {test.__name__} — {e}")
+    print(f"\n{len(tests) - failed}/{len(tests)} tests passed.")
+    sys.exit(1 if failed else 0)
