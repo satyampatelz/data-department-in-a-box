@@ -380,6 +380,20 @@ def test_arima_is_in_the_forecast_and_wins_on_demo():
         < result["monthly_high"], result
 
 
+def test_ets_competes_from_60_days():
+    # ETS used to need 180+ days, so it never ran on the demo file
+    # (122 days). Now it runs from 60 days. It does NOT win on demo —
+    # ARIMA (49.5%) still beats it — and the test says so honestly.
+    clean, _ = load_demo()
+    result = forecast_sales(clean)
+    assert result["status"] == "ok", result
+    scores = result.get("all_scores", {})
+    assert "ets" in scores, f"ETS missing from scores: {scores}"
+    assert scores["ets"]["mape"] > scores["arima"]["mape"], scores
+    assert scores["ets"]["mape"] < scores["lightgbm"]["mape"], scores
+    assert result["method"] == "arima", result["method"]
+
+
 def test_forecast_sheet_lists_all_methods():
     # The Forecast sheet in the workbook lists every method's holdout MAPE.
     from agents.analyst import HisaabAgent
@@ -420,6 +434,7 @@ if __name__ == "__main__":
              test_break_even_demo_defaults,
              test_forecast_sheet_in_workbook,
              test_arima_is_in_the_forecast_and_wins_on_demo,
+             test_ets_competes_from_60_days,
              test_forecast_sheet_lists_all_methods]
     failed = 0
     for test in tests:

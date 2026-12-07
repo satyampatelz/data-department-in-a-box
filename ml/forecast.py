@@ -186,8 +186,8 @@ def _lgbm_fit_predict(train_values, train_dates, horizon_dates):
 
 
 def _ets_forecast(train_values, horizon):
-    # ETS (error-trend-seasonal) from statsmodels. Only for long history
-    # (180+ days). A second model to compare against, nothing more.
+    # ETS (error-trend-seasonal) from statsmodels. Needs 60+ days of
+    # history to fit a weekly season. One more candidate to compare.
     from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
     model = ExponentialSmoothing(train_values, trend="add",
@@ -241,7 +241,6 @@ def _pick_method(series, holdout_days):
         candidates.append("arima")
     if n >= 60:
         candidates.append("lightgbm")
-    if n >= 180:
         candidates.append("ets")
     scores = {}
     for method in candidates:
@@ -318,6 +317,9 @@ def forecast_series(series, horizon_days=31, label="sales"):
     if best == "arima":
         notes.append("ARIMA won the holdout, so the forecast uses ARIMA — "
                      "it beat LightGBM and the baseline on this data.")
+    if best == "ets":
+        notes.append("ETS won the holdout, so the forecast uses ETS — "
+                     "it beat the other methods on this data.")
     if len(series) < 60:
         notes.append("Forecast is rough — history is short, so the range is wide.")
     # Every method's holdout score, so the app and the report can show all

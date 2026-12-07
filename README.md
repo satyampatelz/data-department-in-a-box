@@ -134,6 +134,7 @@ Results on the demo file, at a glance:
 | December 2026 forecast | ₹55,419, likely range ₹44,344–₹66,495 (ARIMA — won the holdout, see below) |
 | Forecast error (holdout 17–30 Nov 2026) | MAPE 49.5% (baseline 87.7%, LightGBM 62.1%), MAE ₹1,257/day |
 | ARIMA(1,1,1) (`ml/arima_baseline.py`) | Now INSIDE the real forecast (`ml/forecast.py`): seasonal-naive, naive+trend, ARIMA and LightGBM all run on the same holdout, and the winner is picked by holdout MAPE. On the demo file ARIMA wins (49.5% vs LightGBM 62.1%, baseline 87.7%), so the December forecast uses ARIMA: ₹55,419, range ₹44,344–₹66,495. The old standalone run (`python ml/arima_baseline.py`, which does not fix the one-off ₹45,000 bulk-bill day first) scored 54.5% / ₹62,239 — same model, different (less cleaned) input. LightGBM itself did NOT get better (still 62.1%); the forecast improved only because the winner changed. |
+| ETS (`ml/forecast.py`) | 5th candidate from 60+ days of history (it used to need 180+ days, so it never ran on the demo file). On the demo file: holdout MAPE 55.4%, MAE ₹1,284/day — beats LightGBM (62.1%) but loses to ARIMA (49.5%), so it does NOT win and the forecast still uses ARIMA. |
 | Anomalies found | 12 — Sugar 1kg stock-out, ₹45,000 bulk bill (20 Sep), Durga Puja jump (22 Oct) |
 | Basket pairs (10+ bills) | Rice 1kg + Atta 10kg — 11 bills, 40%; Biscuits 200g + Sugar 1kg — 11 bills, 44% |
 | Product forecasts | 11 of 20 top products (e.g. Wheat Flour 5kg Patna — order 13 units, range 9–17, MAPE 27%) |
@@ -145,11 +146,11 @@ Results on the demo file, at a glance:
    average and the words "History is too short for a forecast."; 30–60
    days — seasonal-naive + linear trend + ARIMA(1,1,1); 60–180 days —
    LightGBM (lag 1/7/14 days, rolling 7/28-day means, day of week,
-   weekend, month, festival flag, price-change flag) + ARIMA, against
-   the seasonal-naive baseline; 180+ days — LightGBM + ETS + ARIMA.
+   weekend, month, festival flag, price-change flag) + ARIMA + ETS, against
+   the seasonal-naive baseline; 180+ days — same five candidates.
    Every candidate is scored on the same holdout and the winner is
    picked by holdout MAPE — never by training score, never by habit.
-   All four scores are shown in the app, the report and the Forecast
+   All five scores are shown in the app, the report and the Forecast
    sheet, next to the winner. The holdout is always the most recent 14
    days (time-based split only, never random). The seasonal-naive
    baseline is always shown next to the model — if nothing beats it,
@@ -160,7 +161,7 @@ Results on the demo file, at a glance:
    over 50% of the day and over 5× a normal day) are replaced with the
    normal weekday value before training, and the note says so. On the
    demo file: ARIMA wins the holdout (MAPE 49.5%, MAE ₹1,257/day;
-   LightGBM 62.1%, baseline 87.7%), holdout 17–30 Nov 2026; December
+   ETS 55.4%, LightGBM 62.1%, baseline 87.7%), holdout 17–30 Nov 2026; December
    2026 best guess ₹55,419, likely range ₹44,344–₹66,495. The forecast
    improved from the old ₹53,725 / 62.1% only because the winner
    changed to ARIMA — LightGBM itself did not get better.
