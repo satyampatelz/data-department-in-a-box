@@ -1,5 +1,16 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![Tests 54/54 passing](https://img.shields.io/badge/tests-54%2F54_passing-brightgreen)
+![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
+![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
+
+## Demo video
+
+The demo video (in Sat's own voice) is not recorded yet — the link goes
+here as soon as he records it. The written demo script is in
+`demo-script.md`.
+
 A team of 4 agents acts as a small Hindi-speaking shop's whole data
 department, salary ₹0. The owner drops a messy sales file, the team cleans
 it, analyses it, checks its own work, and delivers a clean Excel file, a
