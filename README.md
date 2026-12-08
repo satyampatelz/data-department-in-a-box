@@ -1,7 +1,7 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Tests 54/54 passing](https://img.shields.io/badge/tests-54%2F54_passing-brightgreen)
+![Tests 65/65 passing](https://img.shields.io/badge/tests-65%2F65_passing-brightgreen)
 ![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
 ![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
 
