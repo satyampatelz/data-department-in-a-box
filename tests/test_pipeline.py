@@ -12,8 +12,8 @@ sys.path.insert(0, BASE)
 
 import pandas as pd
 
-from pipeline import (result_summary, run_all, save_anomalies_csv,
-                      save_report_files)
+from pipeline import (parse_args, result_summary, run_all,
+                      save_anomalies_csv, save_report_files)
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
 
@@ -164,6 +164,29 @@ def test_missing_product_column_gives_hindi_message():
     assert "product" in result["message"], result["message"]
 
 
+def test_parse_args_no_llm_anywhere():
+    # --no-llm file se pehle likho ya baad me, dono chalega.
+    args = parse_args(["--no-llm", "sales.xlsx", "--output", "my-report"])
+    assert args == {"path": "sales.xlsx", "use_llm": False,
+                    "output": "my-report"}, args
+    # Bina option ke: LLM on (key ho to), output yahi folder.
+    args = parse_args(["sales.xlsx"])
+    assert args == {"path": "sales.xlsx", "use_llm": True,
+                    "output": "."}, args
+
+
+def test_parse_args_bad_input_says_so():
+    # File na do, --output ke baad folder na do, ya galat option do —
+    # teeno par saaf message, chupchaap guess nahi.
+    for argv in ([], ["sales.xlsx", "--output"], ["--fast", "sales.xlsx"]):
+        try:
+            parse_args(argv)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"no error for {argv}")
+
+
 if __name__ == "__main__":
     tests = [test_one_click_demo_end_to_end,
              test_missing_amount_column_gives_hindi_message,
@@ -174,7 +197,9 @@ if __name__ == "__main__":
              test_anomalies_csv_written_next_to_report,
              test_anomalies_csv_empty_returns_none,
              test_result_summary_at_a_glance,
-             test_save_report_files_to_output_folder]
+             test_save_report_files_to_output_folder,
+             test_parse_args_no_llm_anywhere,
+             test_parse_args_bad_input_says_so]
     failed = 0
     for test in tests:
         try:

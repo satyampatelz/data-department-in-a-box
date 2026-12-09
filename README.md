@@ -1,7 +1,7 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Tests 65/65 passing](https://img.shields.io/badge/tests-65%2F65_passing-brightgreen)
+![Tests 67/67 passing](https://img.shields.io/badge/tests-67%2F67_passing-brightgreen)
 ![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
 ![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
 
@@ -223,7 +223,18 @@ command line (no browser needed):
 ```bash
 python pipeline.py data/demo_shop_sales.xlsx --no-llm
 python pipeline.py data/demo_shop_sales.xlsx --no-llm --output my-report
+python pipeline.py --help
 ```
+
+### No-LLM mode
+
+`--no-llm` (or the "No-LLM mode" checkbox in the app) means templates
+only, fully offline: no Gemini key, no internet, nothing leaves the
+laptop. The summaries are written from the fixed Hindi/English
+templates, and every number is the same as in LLM mode — the LLM only
+ever rewords, it never computes. Without `--no-llm`, Gemini wording is
+used only if a `GEMINI_API_KEY` is set; if there is no key, or the call
+fails, the templates are used anyway, so the run never breaks.
 
 It writes `report.xlsx`, `summary_hindi.txt` and
 `summary_english.txt` in the folder (or in `--output` folder if given),

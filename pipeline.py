@@ -147,19 +147,61 @@ def save_report_files(report, folder):
     return paths
 
 
+USAGE = """Usage: python pipeline.py <sales-file> [--no-llm] [--output <folder>]
+
+  --no-llm           Templates only, fully offline. No Gemini key,
+                     no internet. Numbers are the same either way.
+  --output <folder>  Save report.xlsx and the summaries in <folder>
+                     instead of this folder.
+  -h, --help         Show this help."""
+
+
+def parse_args(argv):
+    # Command line ko padho: file ka naam, --no-llm, --output folder.
+    # Galat option ho to saaf message do, guess mat karo.
+    path = None
+    use_llm = True
+    out_folder = "."
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--no-llm":
+            use_llm = False
+        elif arg == "--output":
+            i += 1
+            if i >= len(argv):
+                raise ValueError("--output ke baad folder ka naam chahiye.")
+            out_folder = argv[i]
+        elif arg.startswith("-"):
+            raise ValueError(f"Ye option samajh nahi aaya: {arg}")
+        elif path is None:
+            path = arg
+        else:
+            raise ValueError(f"Ek hi file do, do nahi: {path} aur {arg}")
+        i += 1
+    if path is None:
+        raise ValueError("Sales file ka naam chahiye.")
+    return {"path": path, "use_llm": use_llm, "output": out_folder}
+
+
 # Run the whole pipeline on a file from the command line.
 # Writes report.xlsx, summary_hindi.txt and summary_english.txt.
-# --output <folder> saves them in that folder instead of this folder.
 if __name__ == "__main__":
-    path = sys.argv[1]
-    use_llm = "--no-llm" not in sys.argv
-    out_folder = "."
-    if "--output" in sys.argv:
-        out_folder = sys.argv[sys.argv.index("--output") + 1]
-    result = run_all(path, use_llm=use_llm)
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(USAGE)
+        sys.exit(0)
+    try:
+        args = parse_args(sys.argv[1:])
+    except ValueError as error:
+        print(error)
+        print(USAGE)
+        sys.exit(2)
+    path = args["path"]
+    out_folder = args["output"]
+    result = run_all(path, use_llm=args["use_llm"])
     if result["status"] != "ok":
         print(result["message"])
-        sys.exit(0)
+        sys.exit(1)
     for step in result["steps"]:
         print(f"{step} ho gaya.")
     for message in result["messages"]:
