@@ -108,7 +108,14 @@ class SawaalAgent:
                     if c in work.columns]
         if len(key_cols) >= 3:
             before = len(work)
-            work = work.drop_duplicates(subset=key_cols, keep="first")
+            if "bill_no" in key_cols:
+                has_bill = work["bill_no"].astype(str).str.strip() != ""
+                work = pd.concat([
+                    work[has_bill].drop_duplicates(subset=key_cols, keep="first"),
+                    work[~has_bill],
+                ]).sort_index()
+            else:
+                work = work.drop_duplicates(subset=key_cols, keep="first")
             counts["duplicates"] = before - len(work)
         counts["rows_out"] = len(work)
         return work.reset_index(drop=True), counts

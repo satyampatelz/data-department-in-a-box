@@ -260,7 +260,15 @@ class SafaiAgent:
                     if c in work.columns]
         if len(key_cols) >= 3:
             before = len(work)
-            work = work.drop_duplicates(subset=key_cols, keep="first")
+            if "bill_no" in key_cols:
+                # Blank bill numbers cannot prove two sales are one bill.
+                has_bill = work["bill_no"].astype(str).str.strip() != ""
+                work = pd.concat([
+                    work[has_bill].drop_duplicates(subset=key_cols, keep="first"),
+                    work[~has_bill],
+                ]).sort_index()
+            else:
+                work = work.drop_duplicates(subset=key_cols, keep="first")
             duplicates_removed = before - len(work)
             if duplicates_removed:
                 self.audit.add("Removed duplicate bills", "bill_no",

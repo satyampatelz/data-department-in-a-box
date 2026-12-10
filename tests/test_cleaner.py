@@ -203,6 +203,19 @@ def test_missing_product_goes_to_unknown():
     assert set(result["cleaned"]["product"]) == {"Unknown", "Rice 1kg"}
     assert any(e["what"] == "Missing product" for e in result["audit"])
 
+def test_blank_bill_numbers_are_not_duplicates():
+    # Same product and amount can be two real sales when bill no is blank.
+    import pandas as pd
+    frame = pd.DataFrame([
+        ["01/08/2026", "Rice 1kg", "Patna", "100", ""],
+        ["01/08/2026", "Rice 1kg", "Patna", "100", ""],
+        ["01/08/2026", "Rice 1kg", "Patna", "100", "B1"],
+        ["01/08/2026", "Rice 1kg", "Patna", "100", "B1"],
+    ], columns=["Date", "Product", "City", "Amount", "Bill No"])
+    result = SafaiAgent().clean(frame)
+    assert result["profile"]["duplicates_removed"] == 1, result["profile"]
+    assert len(result["cleaned"]) == 3, result["cleaned"]
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -225,7 +238,8 @@ if __name__ == "__main__":
              test_schema_common_shop_headers,
              test_profile_counts_all_missing_shapes,
              test_grand_total_row_kept_aside,
-             test_missing_product_goes_to_unknown]
+             test_missing_product_goes_to_unknown,
+             test_blank_bill_numbers_are_not_duplicates]
     failed = 0
     for test in tests:
         try:
