@@ -7,7 +7,7 @@ import sys
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
 
-from agents.analyst import HisaabAgent, inr
+from agents.analyst import HisaabAgent, _clean_stock, inr
 from agents.cleaner import SafaiAgent
 from utils.file_reader import read_file
 
@@ -171,13 +171,27 @@ def test_abc_when_shop_makes_no_profit():
     assert all(g["profit_share"] == 0 for g in result["abc_groups"])
     assert not any("0 products" in line for line in result["decision_lines"])
 
+def test_stock_missing_is_not_zero_and_duplicates_add():
+    # Blank stock is unknown; two known stock rows for one shelf add up.
+    import pandas as pd
+    stock = pd.DataFrame([
+        ["Rice 1kg", "Patna", ""],
+        ["Sugar 1kg", "Patna", "4"],
+        ["Sugar 1kg", "Patna", "6"],
+    ], columns=["Product", "City", "Stock Qty"])
+    clean = _clean_stock(stock)
+    by_product = dict(zip(clean["product"], clean["stock_qty"]))
+    assert pd.isna(by_product["Rice 1kg"]), by_product
+    assert by_product["Sugar 1kg"] == 10, by_product
+
 if __name__ == "__main__":
     tests = [test_grand_total, test_cross_checks, test_abc, test_margin,
              test_dead_stock, test_reorder, test_no_percentage_without_count,
              test_segmentation,
              test_inr_missing_values_stay_missing,
              test_segmentation_with_two_products,
-             test_abc_when_shop_makes_no_profit]
+             test_abc_when_shop_makes_no_profit,
+             test_stock_missing_is_not_zero_and_duplicates_add]
     failed = 0
     for test in tests:
         try:

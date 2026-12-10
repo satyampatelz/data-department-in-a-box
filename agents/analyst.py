@@ -63,8 +63,11 @@ def _clean_stock(stock):
     out["product"] = [_display_name(_normalise_product(p))
                       for p in work[product_col]]
     out["city"] = [str(c).strip() for c in work[city_col]]
-    out["stock_qty"] = [clean_number(v)[0] or 0 for v in work[stock_col]]
-    return out
+    # Missing stock stays missing. It is not the same as zero stock.
+    out["stock_qty"] = [clean_number(v)[0] for v in work[stock_col]]
+    # The same product and city may be split over two stock rows.
+    return out.groupby(["product", "city"], as_index=False)["stock_qty"].sum(
+        min_count=1)
 
 
 class HisaabAgent:
@@ -153,17 +156,18 @@ class HisaabAgent:
         dead["rupees_stuck"] = dead["stock_qty"] * dead["cost_price"]
         dead_rupees = float(dead["rupees_stuck"].sum())
         # Sell-through per product: sold / (sold + stock).
-        total_stock = stock.groupby("product")["stock_qty"].sum()
+        total_stock = stock.groupby("product")["stock_qty"].sum(min_count=1)
         total_sold = clean.groupby("product")["quantity"].sum()
         rows = []
         for product in total_stock.index:
             sold_units = float(total_sold.get(product, 0))
-            stock_units = float(total_stock[product])
+            stock_units = total_stock[product]
             rows.append({
                 "product": product, "units_sold": sold_units,
                 "stock": stock_units,
                 "sell_through": (sold_units / (sold_units + stock_units)
-                                 if sold_units + stock_units else 0),
+                                 if pd.notna(stock_units)
+                                 and sold_units + stock_units else None),
             })
         sell_through = pd.DataFrame(rows).sort_values("sell_through")
         return dead, sell_through, dead_rupees
