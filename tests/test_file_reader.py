@@ -68,11 +68,22 @@ def test_missing_and_empty_files_say_so():
         except ValueError as error:
             assert "File" in str(error), error
 
+def test_text_file_delimiter_is_detected():
+    # A .txt export may use commas or semicolons, not only tabs.
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".txt",
+                                      mode="w", encoding="utf-8")
+    tmp.write("Date;Product;City;Amount\n01/08/2026;Rice 1kg;Patna;100\n")
+    tmp.close()
+    main = read_file(tmp.name)["main"]
+    assert list(main.columns) == ["Date", "Product", "City", "Amount"]
+    assert main["Amount"].tolist() == ["100"]
+
 if __name__ == "__main__":
     tests = [test_duplicate_columns_keep_first_only,
              test_duplicate_columns_in_excel_too,
              test_normal_file_unaffected,
-             test_missing_and_empty_files_say_so]
+             test_missing_and_empty_files_say_so,
+             test_text_file_delimiter_is_detected]
     failed = 0
     for test in tests:
         try:

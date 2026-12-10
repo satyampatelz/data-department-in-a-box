@@ -55,7 +55,7 @@ def read_file(path):
         raise ValueError("ODS file ka support abhi nahi hai — file ko .xlsx me save karke do.")
     if ext not in READABLE:
         raise ValueError(f"File type {ext} support nahi hai — CSV ya Excel do.")
-    if ext == ".csv":
+    if ext in (".csv", ".txt"):
         last_error = None
         for enc in ENCODINGS:
             try:
@@ -65,7 +65,7 @@ def read_file(path):
             except Exception as e:
                 last_error = e
         raise ValueError(f"File cannot be read with any encoding: {last_error}")
-    if ext in (".tsv", ".txt"):
+    if ext == ".tsv":
         df = pd.read_csv(path, sep="\t", encoding="utf-8", dtype=str,
                          keep_default_na=False)
         df = _dedupe_columns(df)
