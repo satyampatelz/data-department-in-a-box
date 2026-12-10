@@ -107,12 +107,18 @@ class HisaabAgent:
             units=("quantity", "sum"), bills=("bill_no", "nunique")).reset_index()
         table = table.sort_values("profit", ascending=False).reset_index(drop=True)
         total_profit = float(table["profit"].sum())
-        table["profit_share"] = 100 * table["profit"] / total_profit
+        if total_profit > 0:
+            table["profit_share"] = 100 * table["profit"] / total_profit
+        else:
+            # No positive profit means no honest profit share to show.
+            table["profit_share"] = 0.0
         table["cumulative_share"] = table["profit_share"].cumsum()
         # A: up to 80% of profit. B: 80-95%. C: the rest.
         groups = []
         for _, row in table.iterrows():
-            if row["cumulative_share"] <= 80:
+            if total_profit <= 0:
+                groups.append("C")
+            elif row["cumulative_share"] <= 80:
                 groups.append("A")
             elif row["cumulative_share"] <= 95:
                 groups.append("B")
@@ -125,7 +131,8 @@ class HisaabAgent:
             summary.append({
                 "group": name, "products": int(len(part)),
                 "profit": float(part["profit"].sum()),
-                "profit_share": float(part["profit"].sum() / total_profit * 100),
+                "profit_share": float(part["profit"].sum() / total_profit * 100)
+                if total_profit > 0 else 0.0,
                 "sales": float(part["sales"].sum()),
             })
         return table, summary, total_profit
@@ -275,9 +282,10 @@ class HisaabAgent:
         shown = ", ".join(a_names[:3])
         if len(a_names) > 3:
             shown += f" aur {len(a_names) - 3} aur"
-        lines.append(f"{shown} — ye {a_part['products']} products tumhari "
-                     f"{a_part['profit_share']:.0f}% kamai ({inr(a_part['profit'])}) "
-                     f"dete hain. Inka stock kabhi khatam mat hone do.")
+        if a_part["products"]:
+            lines.append(f"{shown} — ye {a_part['products']} products tumhari "
+                         f"{a_part['profit_share']:.0f}% kamai ({inr(a_part['profit'])}) "
+                         f"dete hain. Inka stock kabhi khatam mat hone do.")
         # Line 2: dead stock — money stuck on the shelf.
         if dead is not None and len(dead):
             names = ", ".join(f"{r['product']} ({r['city']})"

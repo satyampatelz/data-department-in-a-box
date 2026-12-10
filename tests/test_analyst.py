@@ -156,12 +156,28 @@ def test_segmentation_with_two_products():
     assert len(result["segmentation"]) == 2, result["segmentation"]
     assert 0 <= result["kmeans_agreement"] <= 1
 
+def test_abc_when_shop_makes_no_profit():
+    # Loss-making data has no A-products and no invented profit share.
+    import datetime
+    import pandas as pd
+    clean = pd.DataFrame([
+        [datetime.date(2026, 8, 1), "Rice 1kg", "Patna", 2, 40, 80, 50, "B1"],
+        [datetime.date(2026, 8, 2), "Sugar 1kg", "Patna", 1, 30, 30, 35, "B2"],
+    ], columns=["date", "product", "city", "quantity", "unit_price",
+                "amount", "cost_price", "bill_no"])
+    result = HisaabAgent().analyse(clean)
+    assert result["total_profit"] < 0, result["total_profit"]
+    assert result["abc_groups"][0]["products"] == 0, result["abc_groups"]
+    assert all(g["profit_share"] == 0 for g in result["abc_groups"])
+    assert not any("0 products" in line for line in result["decision_lines"])
+
 if __name__ == "__main__":
     tests = [test_grand_total, test_cross_checks, test_abc, test_margin,
              test_dead_stock, test_reorder, test_no_percentage_without_count,
              test_segmentation,
              test_inr_missing_values_stay_missing,
-             test_segmentation_with_two_products]
+             test_segmentation_with_two_products,
+             test_abc_when_shop_makes_no_profit]
     failed = 0
     for test in tests:
         try:
