@@ -7,7 +7,7 @@ import sys
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
 
-from agents.analyst import HisaabAgent
+from agents.analyst import HisaabAgent, inr
 from agents.cleaner import SafaiAgent
 from utils.file_reader import read_file
 
@@ -136,10 +136,18 @@ def test_segmentation():
         f"K-Means agrees on only {result['kmeans_agreement']:.0%}"
 
 
+def test_inr_missing_values_stay_missing():
+    # A missing rupee value must not be printed as a real zero.
+    assert inr(None) == "₹—"
+    assert inr(float("nan")) == "₹—"
+    assert inr(float("inf")) == "₹—"
+    assert inr(-123456) == "₹-1,23,456"
+
 if __name__ == "__main__":
     tests = [test_grand_total, test_cross_checks, test_abc, test_margin,
              test_dead_stock, test_reorder, test_no_percentage_without_count,
-             test_segmentation]
+             test_segmentation,
+             test_inr_missing_values_stay_missing]
     failed = 0
     for test in tests:
         try:

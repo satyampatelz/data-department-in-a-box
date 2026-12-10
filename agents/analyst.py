@@ -22,7 +22,16 @@ ORDER_DAYS = 30
 
 def inr(value):
     # Format a number like Indian rupees: 251824 -> ₹2,51,824.
-    value = int(round(value))
+    # Missing or invalid money is shown as missing, never as zero.
+    if value is None or isinstance(value, bool):
+        return "₹—"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "₹—"
+    if not math.isfinite(number):
+        return "₹—"
+    value = int(round(number))
     text = str(abs(value))
     if len(text) <= 3:
         out = text
