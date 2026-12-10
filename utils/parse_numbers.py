@@ -31,6 +31,9 @@ def clean_number(value):
     # Words like "1.5 lakh" or "2.3k" are a guess, so we log them as "interpreted".
     interpreted = False
     text = text.lower()  # lowercase first, so "Rs" and "rs" are the same
+    # Bills often end with words: "500 rupees only" means 500.
+    for _ in range(2):
+        text = re.sub(r"\s*(rupees?|only)\s*$", "", text)
     multiplier = 1
     if "lakh" in text or text.strip().endswith("l"):
         multiplier = 100000

@@ -128,6 +128,11 @@ def test_non_finite_amounts_are_not_money():
     assert clean_number(True) == (None, "bad")
     assert clean_number("inf") == (None, "bad")
 
+def test_amount_words_rupees_only_parse():
+    # Common bill wording should not make a clear amount unreadable.
+    assert clean_number("500 rupees only") == (500.0, "ok")
+    assert clean_number("Rs. 1,250 rupees") == (1250.0, "ok")
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -142,7 +147,8 @@ if __name__ == "__main__":
              test_audit_log_complete, test_file_total_row_kept_aside,
              test_schema_messy_headers, test_demo_has_multi_item_bills,
              test_rs_dot_amounts_parse,
-             test_non_finite_amounts_are_not_money]
+             test_non_finite_amounts_are_not_money,
+             test_amount_words_rupees_only_parse]
     failed = 0
     for test in tests:
         try:
