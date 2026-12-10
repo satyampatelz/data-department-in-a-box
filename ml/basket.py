@@ -22,7 +22,15 @@ TOP_PAIRS = 10
 def basket_analysis(clean, min_bills=MIN_BILLS, min_confidence=MIN_CONFIDENCE):
     # Bills are the baskets. One bill = the products bought together.
     # Single-item bills cannot show "bought together", so they are skipped.
-    if "bill_no" not in clean.columns or len(clean) == 0:
+    needed = {"bill_no", "product", "amount"}
+    if not needed.issubset(clean.columns) or len(clean) == 0:
+        return []
+    if min_bills < 1 or not 0 <= min_confidence <= 1:
+        return []
+    # Blank bill numbers would join unrelated sales into one fake basket.
+    clean = clean[clean["bill_no"].astype(str).str.strip() != ""].copy()
+    clean = clean[clean["product"].astype(str).str.strip() != ""]
+    if len(clean) == 0:
         return []
     bills = clean.groupby("bill_no")["product"].apply(
         lambda items: sorted(set(items))).tolist()
