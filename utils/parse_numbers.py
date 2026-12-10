@@ -1,4 +1,5 @@
 # Parse rupee amounts written in any shape a shopkeeper uses.
+import math
 import re
 
 # Words that mean "missing" in a shop file.
@@ -11,7 +12,13 @@ def clean_number(value):
     # Empty or missing words are not numbers. We never invent a number.
     if value is None:
         return None, "missing"
+    if isinstance(value, bool):
+        return None, "bad"  # True/False is not a rupee amount
     if isinstance(value, (int, float)):
+        if math.isnan(value):
+            return None, "missing"
+        if not math.isfinite(value):
+            return None, "bad"
         return float(value), "ok"  # already a number, nothing to do
     text = str(value).strip()
     if text.lower() in MISSING_WORDS:
@@ -44,6 +51,8 @@ def clean_number(value):
         number = float(text) * multiplier
     except ValueError:
         return None, "bad"  # could not read it, keep it missing
+    if not math.isfinite(number):
+        return None, "bad"  # "nan" and "inf" are not shop amounts
     if negative:
         number = -number
     return number, ("interpreted" if interpreted else "ok")

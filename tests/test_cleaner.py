@@ -121,6 +121,13 @@ def test_rs_dot_amounts_parse():
     assert clean_number("(1,200)") == (-1200.0, "ok")
 
 
+def test_non_finite_amounts_are_not_money():
+    # Spreadsheet blanks can arrive as NaN; True and infinity are not amounts.
+    assert clean_number(float("nan")) == (None, "missing")
+    assert clean_number(float("inf")) == (None, "bad")
+    assert clean_number(True) == (None, "bad")
+    assert clean_number("inf") == (None, "bad")
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -134,7 +141,8 @@ if __name__ == "__main__":
              test_ambiguous_dates_flagged, test_missing_amounts_excluded,
              test_audit_log_complete, test_file_total_row_kept_aside,
              test_schema_messy_headers, test_demo_has_multi_item_bills,
-             test_rs_dot_amounts_parse]
+             test_rs_dot_amounts_parse,
+             test_non_finite_amounts_are_not_money]
     failed = 0
     for test in tests:
         try:
