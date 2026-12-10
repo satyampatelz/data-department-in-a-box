@@ -59,10 +59,20 @@ def test_normal_file_unaffected():
     assert main["Amount"].tolist() == ["100"]
 
 
+def test_missing_and_empty_files_say_so():
+    # Bad paths should give a plain message, not a pandas traceback.
+    for path in ["/tmp/no-such-sales-file.csv", _write_csv("")]:
+        try:
+            read_file(path)
+            raise AssertionError(f"{path} was accepted")
+        except ValueError as error:
+            assert "File" in str(error), error
+
 if __name__ == "__main__":
     tests = [test_duplicate_columns_keep_first_only,
              test_duplicate_columns_in_excel_too,
-             test_normal_file_unaffected]
+             test_normal_file_unaffected,
+             test_missing_and_empty_files_say_so]
     failed = 0
     for test in tests:
         try:

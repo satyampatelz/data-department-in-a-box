@@ -44,6 +44,10 @@ def _read_csv(path, encoding):
 def read_file(path):
     # Returns a dict: file_type, sheets, main_sheet, main (the main sheet).
     # Everything is read as text, so our own parsers can read the messy values.
+    if not os.path.isfile(path):
+        raise ValueError("File nahi mili — sahi file path do. (File not found.)")
+    if os.path.getsize(path) == 0:
+        raise ValueError("File khali hai — sales wali file do. (File is empty.)")
     ext = os.path.splitext(str(path))[1].lower()
     if ext in (".pdf", ".jpg", ".jpeg", ".png"):
         raise ValueError("Ye file main padh nahi sakta — Excel ya CSV do. (No OCR.)")
