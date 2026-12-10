@@ -25,6 +25,12 @@ def break_even(fixed_cost=DEMO_FIXED_COST_PER_MONTH,
                variable_cost=DEMO_COST_PER_REPORT):
     # How many reports a month cover the fixed cost? Returns the count,
     # the profit at a few volumes, and one plain line.
+    values = {"fixed_cost": fixed_cost, "price_per_report": price_per_report,
+              "variable_cost": variable_cost}
+    for name, value in values.items():
+        if isinstance(value, bool) or not math.isfinite(value) or value < 0:
+            return {"status": "invalid",
+                    "reason": f"{name} must be a finite number, zero or more."}
     margin = price_per_report - variable_cost
     if margin <= 0:
         # Each report loses money (or makes nothing), so no count of
@@ -47,7 +53,7 @@ def break_even(fixed_cost=DEMO_FIXED_COST_PER_MONTH,
     line = (f"At ₹{price_per_report:.0f} per report and "
             f"₹{fixed_cost:.0f} fixed cost a month, you need "
             f"{needed} reports a month to break even "
-            f"({needed} shop{'s' if needed > 1 else ''}, "
+            f"({needed} shop{'s' if needed != 1 else ''}, "
             f"one report each). At {SHOW_VOLUMES[1]} reports the month "
             f"makes ₹{table[1]['profit']:.0f}. "
             f"These are demo prices — put your real price and costs in.")

@@ -353,6 +353,15 @@ def test_basket_ignores_blank_bills():
     assert basket_analysis(pd.DataFrame(rows), min_bills=2) == []
     assert basket_analysis(pd.DataFrame([{"bill_no": "B1"}])) == []
 
+def test_break_even_rejects_bad_inputs():
+    # Negative or infinite money inputs cannot give a useful answer.
+    from ml.break_even import break_even
+    assert break_even(fixed_cost=-1)["status"] == "invalid"
+    assert break_even(price_per_report=float("inf"))["status"] == "invalid"
+    zero = break_even(fixed_cost=0, price_per_report=99, variable_cost=0)
+    assert zero["reports_needed"] == 0, zero
+    assert "0 shops" in zero["line"], zero["line"]
+
 def test_forecast_sheet_in_workbook():
     # The workbook's 4th sheet, Forecast, shows the prediction + range +
     # holdout MAPE/MAE, and the product order quantities.
@@ -470,6 +479,7 @@ if __name__ == "__main__":
              test_break_even_demo_defaults,
              test_festival_lookup_accepts_text_dates,
              test_basket_ignores_blank_bills,
+             test_break_even_rejects_bad_inputs,
              test_forecast_sheet_in_workbook,
              test_arima_is_in_the_forecast_and_wins_on_demo,
              test_ets_competes_from_60_days,
