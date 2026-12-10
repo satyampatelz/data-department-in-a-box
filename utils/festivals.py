@@ -1,7 +1,7 @@
 # Indian festival dates, for the forecast and the anomaly cause check.
 # A day counts as a festival day if it is within 2 days of a festival date.
 # Sales behave differently on festivals, so the model should know.
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 # Festival name -> exact dates, 2025 to 2027. Diwali moves every year.
 FESTIVAL_DATES = {
@@ -27,8 +27,17 @@ def festival_name(day):
     # Return the festival name for this day, or None. Plain check, no guessing.
     if day is None:
         return None
-    if hasattr(day, "date"):
+    if isinstance(day, str):
+        try:
+            day = date.fromisoformat(day.strip()[:10])
+        except ValueError:
+            return None
+    elif isinstance(day, datetime):
         day = day.date()
+    elif hasattr(day, "date"):
+        day = day.date()
+    if not isinstance(day, date):
+        return None
     for name, days in FESTIVAL_DATES.items():
         for fest in days:
             if abs((day - fest).days) <= WINDOW_DAYS:

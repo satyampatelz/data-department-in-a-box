@@ -337,6 +337,13 @@ def test_break_even_demo_defaults():
     assert "6 reports a month" in result["line"], result["line"]
 
 
+def test_festival_lookup_accepts_text_dates():
+    # Forecast code may pass a Timestamp, date or ISO text.
+    from utils.festivals import festival_name, is_festival
+    assert festival_name("2026-11-08") == "Diwali"
+    assert is_festival("2026-11-09")
+    assert festival_name("not a date") is None
+
 def test_forecast_sheet_in_workbook():
     # The workbook's 4th sheet, Forecast, shows the prediction + range +
     # holdout MAPE/MAE, and the product order quantities.
@@ -452,6 +459,7 @@ if __name__ == "__main__":
              test_price_experiment_synthetic_numbers,
              test_break_even_synthetic_numbers,
              test_break_even_demo_defaults,
+             test_festival_lookup_accepts_text_dates,
              test_forecast_sheet_in_workbook,
              test_arima_is_in_the_forecast_and_wins_on_demo,
              test_ets_competes_from_60_days,
