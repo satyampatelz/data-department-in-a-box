@@ -25,6 +25,10 @@ DEVANAGARI_CITIES = {
 PRODUCT_SYNONYMS = {"cheeni": "sugar", "chini": "sugar",
                     "aata": "atta", "atta": "atta"}
 
+# Labels for the file's own total row. Exact labels only, never a product
+# whose name merely contains the word total.
+TOTAL_LABELS = {"total", "grand total", "total amount", "kul total", "कुल"}
+
 
 def _display_name(raw):
     # Tidy a name for display: capitalise words, but leave units like 1kg alone.
@@ -154,7 +158,10 @@ class SafaiAgent:
         # kept aside for the Checker, not counted in the totals.
         file_total = None
         if "product" in work.columns and "amount" in work.columns:
-            is_total = work["product"].astype(str).str.strip().str.lower() == "total"
+            labels = work["product"].astype(str).str.strip().str.lower()
+            labels = labels.str.replace(r"[^\w\s]", "", regex=True)
+            labels = labels.str.replace(r"\s+", " ", regex=True).str.strip()
+            is_total = labels.isin(TOTAL_LABELS)
             if is_total.any():
                 total_row = work[is_total].iloc[0]
                 file_total, _note = clean_number(total_row["amount"])

@@ -1,6 +1,7 @@
 # Sawaal Agent: counts everything again, independently. If a number is wrong, send it back.
 import os
 import random
+import re
 import sys
 
 # Let this file run on its own: python agents/checker.py ...
@@ -21,6 +22,8 @@ TOL_PCT = 0.1
 SAMPLE_ROWS = 10
 # Max send-backs before we say so plainly.
 MAX_SEND_BACKS = 2
+# Exact labels for the file's own total row.
+TOTAL_LABELS = {"total", "grand total", "total amount", "kul total", "कुल"}
 
 
 def _close(a, b):
@@ -65,7 +68,10 @@ class SawaalAgent:
                   "no_amount": 0, "duplicates": 0}
         # Step 1: the file's own Total row. Not a sale. Kept aside, not counted.
         if "product" in work.columns and "amount" in work.columns:
-            is_total = work["product"].astype(str).str.strip().str.lower() == "total"
+            labels = work["product"].astype(str).str.strip().str.lower()
+            labels = labels.str.replace(r"[^\w\s]", "", regex=True)
+            labels = labels.str.replace(r"\s+", " ", regex=True).str.strip()
+            is_total = labels.isin(TOTAL_LABELS)
             if is_total.any():
                 total_row = work[is_total].iloc[0]
                 counts["total_stated"], _note = clean_number(total_row["amount"])
@@ -151,7 +157,9 @@ class SawaalAgent:
         # Build the raw lookup: bill_no + merged product + amount.
         raw_keys = {}
         for _, row in raw_work.iterrows():
-            if str(row.get("product", "")).strip().lower() == "total":
+            label = re.sub(r"[^\w\s]", "", str(row.get("product", "")).strip().lower())
+            label = " ".join(label.split())
+            if label in TOTAL_LABELS:
                 continue  # the Total row is not a sale
             amount, _note = clean_number(row.get("amount"))
             if amount is None:

@@ -179,6 +179,19 @@ def test_profile_counts_all_missing_shapes():
     report = SafaiAgent().profile(frame, {"Date": "date"})
     assert report["missing"]["Date"] == 3, report
 
+def test_grand_total_row_kept_aside():
+    # "Grand Total:" is the file total, but a real product containing
+    # the word Total must stay in the sales data.
+    import pandas as pd
+    frame = pd.DataFrame([
+        ["01/08/2026", "Rice 1kg", "Patna", "100"],
+        ["01/08/2026", "Total Care Soap", "Patna", "50"],
+        ["", "Grand Total:", "", "999"],
+    ], columns=["Date", "Product", "City", "Amount"])
+    result = SafaiAgent().clean(frame)
+    assert result["file_total"] == 999, result
+    assert set(result["cleaned"]["product"]) == {"Rice 1kg", "Total Care Soap"}
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -199,7 +212,8 @@ if __name__ == "__main__":
              test_more_date_shapes_parse,
              test_audit_log_save_load_and_validation,
              test_schema_common_shop_headers,
-             test_profile_counts_all_missing_shapes]
+             test_profile_counts_all_missing_shapes,
+             test_grand_total_row_kept_aside]
     failed = 0
     for test in tests:
         try:
