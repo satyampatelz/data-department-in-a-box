@@ -148,6 +148,21 @@ def test_more_date_shapes_parse():
     assert parse_date("5 जनवरी, 2026")[0].isoformat() == "2026-01-05"
     assert parse_date("05 Aug. 2026")[0].isoformat() == "2026-08-05"
 
+def test_audit_log_save_load_and_validation():
+    # Saving creates the folder; bad row counts are rejected plainly.
+    import tempfile
+    from utils.audit import AuditLog
+    log = AuditLog()
+    log.add("Parsed dates", "date", "bad", "blank", "not invented", "sure", 2)
+    path = os.path.join(tempfile.mkdtemp(), "nested", "audit.csv")
+    log.save(path)
+    assert AuditLog.load(path)[0]["rows_affected"] == "2"
+    try:
+        log.add("Bad", "date", "", "", "test", "sure", -1)
+        raise AssertionError("negative rows_affected was accepted")
+    except ValueError:
+        pass
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -165,7 +180,8 @@ if __name__ == "__main__":
              test_non_finite_amounts_are_not_money,
              test_amount_words_rupees_only_parse,
              test_quantity_units_parse,
-             test_more_date_shapes_parse]
+             test_more_date_shapes_parse,
+             test_audit_log_save_load_and_validation]
     failed = 0
     for test in tests:
         try:
