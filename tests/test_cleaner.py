@@ -163,6 +163,15 @@ def test_audit_log_save_load_and_validation():
     except ValueError:
         pass
 
+def test_schema_common_shop_headers():
+    # Headers from common billing exports should map without fuzzy guessing.
+    mapping, _maybe, _unknown = map_columns([
+        "Invoice Date", "Item Description", "Qty Sold", "Selling Price",
+        "Net Amount", "Order ID", "Party Name", "Purchase Rate"])
+    assert list(mapping.values()) == [
+        "date", "product", "quantity", "unit_price", "amount",
+        "bill_no", "customer", "cost_price"], mapping
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -181,7 +190,8 @@ if __name__ == "__main__":
              test_amount_words_rupees_only_parse,
              test_quantity_units_parse,
              test_more_date_shapes_parse,
-             test_audit_log_save_load_and_validation]
+             test_audit_log_save_load_and_validation,
+             test_schema_common_shop_headers]
     failed = 0
     for test in tests:
         try:
