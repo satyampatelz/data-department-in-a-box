@@ -75,8 +75,11 @@ class SafaiAgent:
         report["maybe_columns"] = self.maybe_list
         # Count missing values in each column.
         report["missing"] = {}
+        missing_words = {"", "na", "n/a", "none", "null", "nan", "nat"}
         for col in df.columns:
-            blank = (df[col].astype(str).str.strip() == "").sum()
+            blank = df[col].apply(
+                lambda value: pd.isna(value)
+                or str(value).strip().lower() in missing_words).sum()
             report["missing"][col] = int(blank)
         return report
 

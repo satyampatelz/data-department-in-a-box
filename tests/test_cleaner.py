@@ -172,6 +172,13 @@ def test_schema_common_shop_headers():
         "date", "product", "quantity", "unit_price", "amount",
         "bill_no", "customer", "cost_price"], mapping
 
+def test_profile_counts_all_missing_shapes():
+    # Excel blanks may be None or NaN, not only empty text.
+    import pandas as pd
+    frame = pd.DataFrame({"Date": ["01/08/2026", None, float("nan"), "NA"]})
+    report = SafaiAgent().profile(frame, {"Date": "date"})
+    assert report["missing"]["Date"] == 3, report
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -191,7 +198,8 @@ if __name__ == "__main__":
              test_quantity_units_parse,
              test_more_date_shapes_parse,
              test_audit_log_save_load_and_validation,
-             test_schema_common_shop_headers]
+             test_schema_common_shop_headers,
+             test_profile_counts_all_missing_shapes]
     failed = 0
     for test in tests:
         try:
