@@ -100,6 +100,9 @@ class SawaalAgent:
         if "city" in work.columns:
             blank = (work["city"].astype(str).str.strip() == "")
             work.loc[blank, "city"] = "Unknown"
+        if "product" in work.columns:
+            blank = (work["product"].astype(str).str.strip() == "")
+            work.loc[blank, "product"] = "Unknown"
         # Step 6: remove exact duplicate bills, count them.
         key_cols = [c for c in ["bill_no", "date", "product", "amount"]
                     if c in work.columns]
@@ -165,7 +168,7 @@ class SawaalAgent:
             if amount is None:
                 continue  # no-amount rows never reached the cleaned file
             product = str(row.get("product", "")).strip()
-            product = mapping["product"].get(product, product)
+            product = mapping["product"].get(product, product) or "Unknown"
             key = (str(row.get("bill_no", "")).strip(), product, round(amount, 2))
             raw_keys[key] = raw_keys.get(key, 0) + 1
         # Pick 10 cleaned rows at random. Seeded, so always the same 10.

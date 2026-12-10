@@ -246,6 +246,13 @@ class SafaiAgent:
         if "product" in work.columns:
             work["product"] = self._merge_names(work["product"], "product",
                                                 _normalise_product)
+            blank_product = (work["product"].astype(str).str.strip() == "")
+            if blank_product.any():
+                self.audit.add("Missing product", "product",
+                               f"{int(blank_product.sum())} rows", "Unknown",
+                               "Kept in an Unknown bucket, not dropped",
+                               "sure", int(blank_product.sum()))
+                work.loc[blank_product, "product"] = "Unknown"
 
         # Step 7: remove exact duplicate bills (same bill, date, product, amount).
         duplicates_removed = 0

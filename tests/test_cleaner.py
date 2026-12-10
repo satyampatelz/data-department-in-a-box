@@ -192,6 +192,17 @@ def test_grand_total_row_kept_aside():
     assert result["file_total"] == 999, result
     assert set(result["cleaned"]["product"]) == {"Rice 1kg", "Total Care Soap"}
 
+def test_missing_product_goes_to_unknown():
+    # A sale with no product name is kept and shown, never silently dropped.
+    import pandas as pd
+    frame = pd.DataFrame([
+        ["01/08/2026", "", "Patna", "100"],
+        ["01/08/2026", "Rice 1kg", "Patna", "200"],
+    ], columns=["Date", "Product", "City", "Amount"])
+    result = SafaiAgent().clean(frame)
+    assert set(result["cleaned"]["product"]) == {"Unknown", "Rice 1kg"}
+    assert any(e["what"] == "Missing product" for e in result["audit"])
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -213,7 +224,8 @@ if __name__ == "__main__":
              test_audit_log_save_load_and_validation,
              test_schema_common_shop_headers,
              test_profile_counts_all_missing_shapes,
-             test_grand_total_row_kept_aside]
+             test_grand_total_row_kept_aside,
+             test_missing_product_goes_to_unknown]
     failed = 0
     for test in tests:
         try:
