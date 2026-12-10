@@ -66,7 +66,8 @@ def clean_quantity(value):
     if isinstance(value, str):
         text = value.strip()
         # Remove a trailing unit word like kg, g, litre, pcs, pack.
-        text = re.sub(r"\s*(kg|g|gm|litre|ltr|l|pcs|pc|pack|pkt)\s*$",
+        text = re.sub(r"\s*(kg|g|gm|litre|ltr|l|packets?|pieces?|boxes|box|"
+                      r"bottles?|pcs|pc|pack|pkt)\.?\s*$",
                       "", text, flags=re.IGNORECASE)
         return clean_number(text)
     return clean_number(value)

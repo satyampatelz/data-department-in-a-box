@@ -9,7 +9,7 @@ sys.path.insert(0, BASE)
 
 from agents.cleaner import SafaiAgent
 from utils.file_reader import read_file
-from utils.parse_numbers import clean_number
+from utils.parse_numbers import clean_number, clean_quantity
 from utils.schema import map_columns
 
 DEMO = os.path.join(BASE, "data", "demo_shop_sales.xlsx")
@@ -133,6 +133,13 @@ def test_amount_words_rupees_only_parse():
     assert clean_number("500 rupees only") == (500.0, "ok")
     assert clean_number("Rs. 1,250 rupees") == (1250.0, "ok")
 
+def test_quantity_units_parse():
+    # Quantity columns often carry the unit in the same cell.
+    assert clean_quantity("5 packets") == (5.0, "ok")
+    assert clean_quantity("12 pieces") == (12.0, "ok")
+    assert clean_quantity("3 boxes") == (3.0, "ok")
+    assert clean_quantity("2 kg.") == (2.0, "ok")
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -148,7 +155,8 @@ if __name__ == "__main__":
              test_schema_messy_headers, test_demo_has_multi_item_bills,
              test_rs_dot_amounts_parse,
              test_non_finite_amounts_are_not_money,
-             test_amount_words_rupees_only_parse]
+             test_amount_words_rupees_only_parse,
+             test_quantity_units_parse]
     failed = 0
     for test in tests:
         try:
