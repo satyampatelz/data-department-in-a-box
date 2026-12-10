@@ -143,11 +143,25 @@ def test_inr_missing_values_stay_missing():
     assert inr(float("inf")) == "₹—"
     assert inr(-123456) == "₹-1,23,456"
 
+def test_segmentation_with_two_products():
+    # K-Means must not ask for three clusters from only two products.
+    import datetime
+    import pandas as pd
+    clean = pd.DataFrame([
+        [datetime.date(2026, 8, 1), "Rice 1kg", "Patna", 2, 50, 100, 40, "B1"],
+        [datetime.date(2026, 8, 2), "Sugar 1kg", "Patna", 1, 45, 45, 35, "B2"],
+    ], columns=["date", "product", "city", "quantity", "unit_price",
+                "amount", "cost_price", "bill_no"])
+    result = HisaabAgent().analyse(clean)
+    assert len(result["segmentation"]) == 2, result["segmentation"]
+    assert 0 <= result["kmeans_agreement"] <= 1
+
 if __name__ == "__main__":
     tests = [test_grand_total, test_cross_checks, test_abc, test_margin,
              test_dead_stock, test_reorder, test_no_percentage_without_count,
              test_segmentation,
-             test_inr_missing_values_stay_missing]
+             test_inr_missing_values_stay_missing,
+             test_segmentation_with_two_products]
     failed = 0
     for test in tests:
         try:

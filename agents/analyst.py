@@ -184,19 +184,27 @@ class HisaabAgent:
             return "slow"
         table["rule"] = table.apply(rule, axis=1)
         # K-Means on sales, profit, bills. Scaled first, so sales does not win by size.
+        # A tiny shop may have only one or two products, so use fewer clusters.
         features = table[["sales", "profit", "bills"]].fillna(0).values
         scaled = StandardScaler().fit_transform(features)
-        model = KMeans(n_clusters=3, random_state=42, n_init=10)
+        cluster_count = min(3, len(table))
+        model = KMeans(n_clusters=cluster_count, random_state=42, n_init=10)
         table["cluster"] = model.fit_predict(scaled)
         # Name each cluster by its average units per week: most = fast.
         # The lowest cluster is "dead" only if it truly sold nothing.
-        # Otherwise it is "slow" — no product here is dead, so do not invent one.
-        table["units_per_week"] = table["units"] / total_weeks
+        table["units_per_week"] = (table["units"] / total_weeks
+                                   if total_weeks else 0)
         order = (table.groupby("cluster")["units_per_week"].mean()
                  .sort_values(ascending=False).index.tolist())
-        lowest_mean = table[table["cluster"] == order[2]]["units"].mean()
-        bottom = "dead" if lowest_mean == 0 else "slow"
-        names = {order[0]: "fast", order[1]: "slow", order[2]: bottom}
+        names = {}
+        for position, cluster in enumerate(order):
+            if position == 0:
+                names[cluster] = "fast"
+            elif position == len(order) - 1 and len(order) > 1:
+                lowest_mean = table[table["cluster"] == cluster]["units"].mean()
+                names[cluster] = "dead" if lowest_mean == 0 else "slow"
+            else:
+                names[cluster] = "slow"
         table["kmeans_label"] = table["cluster"].map(names)
         # The rules are the truth. K-Means only agrees or disagrees.
         table["kmeans_agrees"] = table["rule"] == table["kmeans_label"]
