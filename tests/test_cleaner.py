@@ -9,6 +9,7 @@ sys.path.insert(0, BASE)
 
 from agents.cleaner import SafaiAgent
 from utils.file_reader import read_file
+from utils.parse_dates import parse_date
 from utils.parse_numbers import clean_number, clean_quantity
 from utils.schema import map_columns
 
@@ -140,6 +141,13 @@ def test_quantity_units_parse():
     assert clean_quantity("3 boxes") == (3.0, "ok")
     assert clean_quantity("2 kg.") == (2.0, "ok")
 
+def test_more_date_shapes_parse():
+    # Short years, dotted dates and Hindi months with a comma are common.
+    assert parse_date("13-08-26")[0].isoformat() == "2026-08-13"
+    assert parse_date("13.08.2026")[0].isoformat() == "2026-08-13"
+    assert parse_date("5 जनवरी, 2026")[0].isoformat() == "2026-01-05"
+    assert parse_date("05 Aug. 2026")[0].isoformat() == "2026-08-05"
+
 def test_demo_has_multi_item_bills():
     # v2 D2: about 35% of bills have 2-4 product rows under the same Bill No.
     result = load_cleaned()
@@ -156,7 +164,8 @@ if __name__ == "__main__":
              test_rs_dot_amounts_parse,
              test_non_finite_amounts_are_not_money,
              test_amount_words_rupees_only_parse,
-             test_quantity_units_parse]
+             test_quantity_units_parse,
+             test_more_date_shapes_parse]
     failed = 0
     for test in tests:
         try:

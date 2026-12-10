@@ -37,12 +37,14 @@ def parse_date(value):
             break
     # Try the formats a shopkeeper actually uses.
     for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S",
-                "%d-%b-%Y", "%d %b %y", "%d/%m/%y", "%d-%b-%y", "%d %B %Y"):
+                "%d-%b-%Y", "%d %b %y", "%d/%m/%y", "%d-%b-%y", "%d %B %Y",
+                "%d-%m-%y", "%d %m %Y", "%d %m, %Y", "%d.%m.%Y",
+                "%d %b. %Y"):
         try:
             parsed = datetime.strptime(text, fmt)
             # Day-first is the Indian default. If the day is 12 or less,
             # the date could also be read the other way, so we flag it.
-            if fmt in ("%d/%m/%Y", "%d/%m/%y") and parsed.day <= 12:
+            if fmt in ("%d/%m/%Y", "%d/%m/%y", "%d-%m-%y", "%d.%m.%Y") and parsed.day <= 12:
                 return parsed.date(), "ambiguous"
             return parsed.date(), "ok"
         except ValueError:
