@@ -55,6 +55,12 @@ def read_file(path):
         raise ValueError("ODS file ka support abhi nahi hai — file ko .xlsx me save karke do.")
     if ext not in READABLE:
         raise ValueError(f"File type {ext} support nahi hai — CSV ya Excel do.")
+    if ext in (".csv", ".txt", ".tsv"):
+        # Sirf blank lines/spaces wali file bhi khali hi hai.
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            if not f.read().strip():
+                raise ValueError("File khali hai — sales wali file do. "
+                                 "(File is empty.)")
     if ext in (".csv", ".txt"):
         last_error = None
         for enc in ENCODINGS:
