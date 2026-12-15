@@ -210,6 +210,8 @@ understand is flagged, not guessed.
 ## How to run
 
 ```bash
+git clone https://github.com/satyampatelz/data-department-in-a-box.git
+cd data-department-in-a-box
 pip install -r requirements.txt
 streamlit run app.py
 ```
