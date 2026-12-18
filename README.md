@@ -324,7 +324,8 @@ tests/test_pipeline.py   # Tests: one-click demo end-to-end, missing amount/date
                         # column, empty file, short history — all give plain Hindi
                         # messages, never a crash; --output folder, anomalies.csv
 tests/test_file_reader.py # Tests: duplicate columns (CSV + Excel) keep the
-                        # first one only, normal files unaffected
+                        # first one only, normal files unaffected, missing/empty
+                        # files say so plainly, text-file delimiter detected
 ```
 
 ## Cost
