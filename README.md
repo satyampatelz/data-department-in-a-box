@@ -223,8 +223,11 @@ work if you want one step at a time. Or run the same pipeline from the
 command line (no browser needed):
 
 ```bash
+# Full run on the demo file, offline (no Gemini key needed)
 python pipeline.py data/demo_shop_sales.xlsx --no-llm
+# Same run, but save report.xlsx + summaries in my-report/ folder
 python pipeline.py data/demo_shop_sales.xlsx --no-llm --output my-report
+# Show all options (--no-llm, --output) without running anything
 python pipeline.py --help
 ```
 
