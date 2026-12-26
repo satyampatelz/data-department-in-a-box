@@ -78,12 +78,22 @@ def test_text_file_delimiter_is_detected():
     assert list(main.columns) == ["Date", "Product", "City", "Amount"]
     assert main["Amount"].tolist() == ["100"]
 
+def test_blank_lines_only_csv_says_empty():
+    # Sirf khali lines wali file bhi khali hi hai — saaf message, crash nahi.
+    try:
+        read_file(_write_csv("\n\n   \n"))
+        raise AssertionError("blank-lines file was accepted")
+    except ValueError as error:
+        assert "File" in str(error), error
+
+
 if __name__ == "__main__":
     tests = [test_duplicate_columns_keep_first_only,
              test_duplicate_columns_in_excel_too,
              test_normal_file_unaffected,
              test_missing_and_empty_files_say_so,
-             test_text_file_delimiter_is_detected]
+             test_text_file_delimiter_is_detected,
+             test_blank_lines_only_csv_says_empty]
     failed = 0
     for test in tests:
         try:
