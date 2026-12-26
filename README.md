@@ -333,6 +333,8 @@ tests/test_file_reader.py # Tests: duplicate columns (CSV + Excel) keep the
 
 An empty or blank-lines-only sales file gives a plain Hindi message ("File khali hai") instead of a crash.
 
+Each test file also runs on its own, for example `python3 tests/test_pipeline.py`.
+
 ## Cost
 
 ₹0/month. Everything runs on your own laptop. No account, no cloud
