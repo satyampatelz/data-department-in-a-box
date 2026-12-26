@@ -331,6 +331,8 @@ tests/test_file_reader.py # Tests: duplicate columns (CSV + Excel) keep the
                         # files say so plainly, text-file delimiter detected
 ```
 
+An empty or blank-lines-only sales file gives a plain Hindi message ("File khali hai") instead of a crash.
+
 ## Cost
 
 ₹0/month. Everything runs on your own laptop. No account, no cloud
