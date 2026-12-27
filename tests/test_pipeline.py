@@ -87,6 +87,15 @@ def test_blank_lines_only_csv_gives_hindi_message():
     assert "khali" in result["message"], result["message"]
 
 
+def test_blank_excel_sheet_gives_hindi_message():
+    # Khali Excel sheet bhi khali file hai: crash nahi, saaf Hindi message.
+    path = os.path.join(tempfile.mkdtemp(), "blank.xlsx")
+    pd.DataFrame().to_excel(path, index=False)
+    result = run_all(path, use_llm=False)
+    assert result["status"] == "error", result
+    assert "khali" in result["message"], result["message"]
+
+
 def test_short_history_no_forecast_but_rest_works():
     # Only 20 days of history: forecast says no, but the rest still runs
     # and the Hindi note says 30 days are needed.
@@ -204,6 +213,7 @@ if __name__ == "__main__":
              test_missing_amount_column_gives_hindi_message,
              test_empty_file_gives_hindi_message,
              test_blank_lines_only_csv_gives_hindi_message,
+             test_blank_excel_sheet_gives_hindi_message,
              test_short_history_no_forecast_but_rest_works,
              test_missing_date_column_gives_hindi_message,
              test_missing_product_column_gives_hindi_message,

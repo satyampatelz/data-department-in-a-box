@@ -1,7 +1,7 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Tests 87/87 passing](https://img.shields.io/badge/tests-87%2F87_passing-brightgreen)
+![Tests 89/89 passing](https://img.shields.io/badge/tests-89%2F89_passing-brightgreen)
 ![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
 ![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
 
@@ -331,7 +331,7 @@ tests/test_file_reader.py # Tests: duplicate columns (CSV + Excel) keep the
                         # files say so plainly, text-file delimiter detected
 ```
 
-An empty or blank-lines-only sales file gives a plain Hindi message ("File khali hai") instead of a crash.
+An empty or blank-lines-only sales file — or a blank Excel sheet — gives a plain Hindi message ("File khali hai") instead of a crash.
 
 Each test file also runs on its own, for example `python3 tests/test_pipeline.py`.
 
