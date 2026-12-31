@@ -293,6 +293,7 @@ planted price rise. `data/make_demo_data.py` rebuilds it.
 ```
 app.py                  # Streamlit UI: upload, health report, clean, analysis, checker, report
 pipeline.py             # One-click run: Clean -> Hisaab -> Sawaal -> ML -> Report, with plain Hindi messages for bad files
+requirements.txt        # Python libraries to install first: pip install -r requirements.txt
 agents/cleaner.py       # Safai Agent (two passes: Profile, then Clean)
 agents/analyst.py       # Hisaab Agent (totals, ABC, margin, dead stock, reorder)
 agents/checker.py       # Sawaal Agent (independent recomputation, Checker loop)
