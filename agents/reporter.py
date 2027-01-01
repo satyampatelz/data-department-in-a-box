@@ -405,6 +405,10 @@ class BataoAgent:
         if has_cost:
             headers.append("Profit (₹)")
         ws.append(headers)
+        from openpyxl.styles import Font as _Font, PatternFill as _Fill
+        for cell in ws[1]:
+            cell.font = _Font(bold=True, color="FFFFFF")
+            cell.fill = _Fill("solid", fgColor="0D5C46")
         letter = {name: get_column_letter(i + 1)
                   for i, name in enumerate(cols)}
         month_col = len(cols) + 1 if has_date else None
@@ -443,11 +447,20 @@ class BataoAgent:
     # The Dashboard sheet: headline numbers as LIVE formulas, never hard-coded.
     def _sheet_dashboard(self, wb, clean, analysis, check_report, cols):
         from openpyxl.formatting.rule import FormulaRule
-        from openpyxl.styles import Font, PatternFill
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
         from openpyxl.utils import get_column_letter
         ws = wb.create_sheet("Dashboard")
-        ws["A1"] = "Dashboard — Dukaan ka hisaab"
-        ws["A1"].font = Font(bold=True, size=14)
+        ws.merge_cells("A1:F1")
+        ws["A1"] = "Data Department in a Box — Dashboard"
+        ws["A1"].font = Font(bold=True, size=16, color="FFFFFF")
+        ws["A1"].fill = PatternFill("solid", fgColor="083F30")
+        ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[1].height = 30
+        ws.merge_cells("A2:F2")
+        ws["A2"] = ("Every headline number is a live Excel formula on the "
+                    "Clean Data sheet — change a value there and this "
+                    "page updates. Checked by the Sawaal Agent.")
+        ws["A2"].font = Font(size=10, italic=True, color="5C665F")
         data = "'Clean Data'"
         last = cols["last_row"]
         amount = f"{data}!{cols['amount']}2:{cols['amount']}{last}"
@@ -476,10 +489,24 @@ class BataoAgent:
             ws[f"B{row}"] = "Verified ✓"
         else:
             ws[f"B{row}"] = "Not verified — see Audit Log"
+        thin = Side(style="thin", color="E3DDCF")
+        for r in range(3, row):
+            ws[f"A{r}"].font = Font(bold=True, color="083F30")
+            ws[f"B{r}"].font = Font(bold=True, size=12, color="0D5C46")
+            for col in ("A", "B"):
+                ws[f"{col}{r}"].border = Border(bottom=thin)
+                ws[f"{col}{r}"].fill = PatternFill("solid", fgColor="F6F4EE")
+        thin = Side(style="thin", color="E3DDCF")
+        for r in range(3, row):
+            ws[f"A{r}"].font = Font(bold=True, color="083F30")
+            ws[f"B{r}"].font = Font(bold=True, size=12, color="0D5C46")
+            for col in ("A", "B"):
+                ws[f"{col}{r}"].border = Border(bottom=thin)
+                ws[f"{col}{r}"].fill = PatternFill("solid", fgColor="F6F4EE")
         row += 2
         # Sales by city, as SUMIF formulas on the Clean Data sheet.
         ws[f"A{row}"] = "Sales by city"
-        ws[f"A{row}"].font = Font(bold=True)
+        ws[f"A{row}"].font = Font(bold=True, size=12, color="0D5C46")
         row += 1
         city_col = f"{data}!{cols['city']}2:{cols['city']}{last}"
         for _, city_row in analysis["city_totals"].iterrows():
@@ -492,7 +519,7 @@ class BataoAgent:
         month_rows = []
         if cols["month"] and analysis["monthly_totals"] is not None:
             ws[f"A{row}"] = "Sales by month"
-            ws[f"A{row}"].font = Font(bold=True)
+            ws[f"A{row}"].font = Font(bold=True, size=12, color="0D5C46")
             row += 1
             month_col = f"{data}!{cols['month']}2:{cols['month']}{last}"
             for _, month_row in analysis["monthly_totals"].iterrows():
@@ -511,7 +538,7 @@ class BataoAgent:
             row += 1
         # Top 10 products, as SUMIF formulas on the Clean Data sheet.
         ws[f"A{row}"] = "Top 10 products by sales"
-        ws[f"A{row}"].font = Font(bold=True)
+        ws[f"A{row}"].font = Font(bold=True, size=12, color="0D5C46")
         row += 1
         product_col = f"{data}!{cols['product']}2:{cols['product']}{last}"
         top = analysis["product_totals"].sort_values(
@@ -545,7 +572,9 @@ class BataoAgent:
         if analysis["monthly_totals"] is not None:
             months = analysis["monthly_totals"]
             fig, ax = plt.subplots(figsize=(8, 4))
-            ax.plot(months["month"], months["sales"], marker="o")
+            fig.patch.set_facecolor("#f6f4ee"); ax.set_facecolor("#f6f4ee")
+            ax.plot(months["month"], months["sales"], marker="o", color="#0d5c46", linewidth=2.5, markerfacecolor="#b8862b")
+            ax.fill_between(months["month"], months["sales"], alpha=0.12, color="#0d5c46")
             ax.set_title("Monthly sales")
             ax.set_ylabel("Sales (₹)")
             plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
@@ -556,7 +585,8 @@ class BataoAgent:
         # Sales by city, as bars.
         cities = analysis["city_totals"]
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.bar(cities["city"], cities["sales"])
+        fig.patch.set_facecolor("#f6f4ee"); ax.set_facecolor("#f6f4ee")
+        ax.bar(cities["city"], cities["sales"], color=["#0d5c46", "#2e8564", "#7fb298", "#b8862b"][:len(cities)])
         ax.set_title("Sales by city")
         ax.set_ylabel("Sales (₹)")
         ws.add_image(XLImage(_png(fig)), f"A{row}")
@@ -567,7 +597,8 @@ class BataoAgent:
         top = analysis["product_totals"].sort_values(
             "sales", ascending=False).head(10)
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.barh(top["product"][::-1], top["sales"][::-1])
+        fig.patch.set_facecolor("#f6f4ee"); ax.set_facecolor("#f6f4ee")
+        ax.barh(top["product"][::-1], top["sales"][::-1], color="#0d5c46")
         ax.set_title("Top 10 products by sales")
         ax.set_xlabel("Sales (₹)")
         ws.add_image(XLImage(_png(fig)), f"A{row}")
@@ -623,7 +654,7 @@ class BataoAgent:
         # All methods on the same holdout, so the winner is easy to check.
         if forecast.get("all_scores"):
             ws[f"A{row}"] = "All methods on the same holdout (MAPE):"
-            ws[f"A{row}"].font = Font(bold=True)
+            ws[f"A{row}"].font = Font(bold=True, size=12, color="0D5C46")
             row += 1
             for method, score in forecast["all_scores"].items():
                 mark = " (winner)" if method == forecast["method"] else ""
@@ -639,7 +670,7 @@ class BataoAgent:
         # Product forecasts: how much to order next month, in units.
         if top_products:
             ws[f"A{row}"] = "Top products — how much to order next month (units)"
-            ws[f"A{row}"].font = Font(bold=True)
+            ws[f"A{row}"].font = Font(bold=True, size=12, color="0D5C46")
             row += 1
             headers = ["Product", "City", "Order (units)", "Range low",
                        "Range high", "Holdout MAPE", "Note"]
@@ -704,13 +735,17 @@ class BataoAgent:
                forecast=None, top_products=None, pairs=None):
         summary = self.build_summary(clean_result, analysis, check_report,
                                      pairs)
+        from agents.html_report import build_html_report
+        html_report = build_html_report(analysis, check_report, forecast,
+                                        pairs)
         workbook = self.build_workbook(clean_result, analysis, check_report,
                                        forecast, top_products)
         return {"summary_hindi": summary["hindi"],
                 "summary_english": summary["english"],
                 "used_llm": summary["used_llm"],
                 "llm_notes": summary["llm_notes"],
-                "workbook_bytes": workbook}
+                "workbook_bytes": workbook,
+                "html_report": html_report}
 
 
 # Run the reporter on a file from the command line.

@@ -15,11 +15,28 @@ from ml.break_even import break_even
 from ml.forecast import HONESTY_LINE, forecast_sales, forecast_top_products
 from pipeline import result_summary, run_all
 from utils.file_reader import read_file
+from ui import CSS, agent_strip, decision_cards, hero, section, topbar
 from utils.schema import map_columns
 
-st.title("Data Department in a Box")
-st.write("Upload a messy sales file. Safai shows what is wrong first, "
-         "then cleans it. Hisaab counts it and finds what to do next.")
+def _theme(fig):
+    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",
+                      plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(color="#1c2420"),
+                      colorway=["#0d5c46", "#2e8564", "#7fb298", "#b8862b"])
+    return fig
+
+
+st.set_page_config(page_title="Data Department in a Box", layout="wide",
+                   initial_sidebar_state="collapsed")
+st.markdown(CSS, unsafe_allow_html=True)
+_verified = None
+if "check_result" in st.session_state:
+    _verified = bool(st.session_state["check_result"].get("verified"))
+st.markdown(topbar(_verified), unsafe_allow_html=True)
+st.write("Upload a messy sales file (CSV or Excel). The team cleans it, "
+         "counts it, checks its own numbers, and tells you what to do "
+         "next — in rupees.")
+st.markdown(agent_strip(), unsafe_allow_html=True)
 
 # Upload a file. CSV, Excel and TSV all work.
 uploaded = st.file_uploader("Choose a sales file", type=["csv", "xlsx", "xls", "tsv", "txt"])
@@ -62,7 +79,7 @@ if uploaded is not None:
 
     # One click: Clean -> Hisaab -> Sawaal -> ML -> Report, sab ek baar me.
     # Har step ka result session me save hota hai, neeche wahi dikhta hai.
-    if st.button("Sab kuch karo"):
+    if st.button("Run everything", type="primary"):
         all_result = run_all(path)
         if all_result["status"] != "ok":
             st.error(all_result["message"])
@@ -75,8 +92,7 @@ if uploaded is not None:
             st.session_state["report"] = all_result["report"]
             for message in all_result["messages"]:
                 st.write(message)
-            st.success("Ho gaya — neeche Safai, Hisaab, Sawaal, ML aur "
-                       "Report, sab dikh raha hai.")
+            st.success("Done — cleaning, analysis, checks, forecast and report are below.")
 
     # Result — ek nazar me: faisle + Verified stamp + downloads, upar hi.
     # (Neeche poora detail bhi hai, ye sirf upar ka short box hai.)
@@ -85,33 +101,39 @@ if uploaded is not None:
         glance = result_summary(st.session_state["analysis"],
                                 st.session_state["check_result"],
                                 st.session_state["report"])
-        st.subheader("Result — ek nazar me")
-        st.write(f"Kul sales: **{glance['grand_total']}** | "
-                 f"Kul profit: **{glance['total_profit']}** "
-                 f"(margin **{glance['margin_pct']:.1f}%**)")
-        for line in glance["decision_lines"]:
-            st.write(f"- {line}")
+        st.markdown(section("01", "What to do next"), unsafe_allow_html=True)
+        _a = st.session_state["analysis"]
+        st.markdown(hero(glance["grand_total"], glance["total_profit"],
+                         glance["margin_pct"],
+                         has_cost=_a.get("has_cost", True)),
+                    unsafe_allow_html=True)
+        st.markdown(decision_cards(glance["decision_lines"]),
+                    unsafe_allow_html=True)
         if glance["verified"]:
             st.success(f"{glance['stamp']} — Sawaal Agent ne sab "
                        "numbers dobara gine.")
         else:
             st.error("Not verified — Sawaal Agent ko kuchh gadbad mili.")
-        st.download_button("Excel report download karo",
+        st.download_button("Download Excel report",
                            st.session_state["report"]["workbook_bytes"],
                            file_name="dukaan_report.xlsx",
                            mime="application/vnd.openxmlformats-officedocument."
                                 "spreadsheetml.sheet")
         st.download_button(
-            "Hindi summary download karo",
+            "Download Hindi summary",
             st.session_state["report"]["summary_hindi"].encode("utf-8"),
             file_name="summary_hindi.txt", mime="text/plain")
         st.download_button(
-            "English summary download karo",
+            "Download one-page HTML report",
+            st.session_state["report"].get("html_report", "").encode("utf-8"),
+            file_name="report.html", mime="text/html")
+        st.download_button(
+            "Download English summary",
             st.session_state["report"]["summary_english"].encode("utf-8"),
             file_name="summary_english.txt", mime="text/plain")
 
     # Pass 2: clean the file. Saved, so the page does not forget it.
-    if st.button("Clean karo"):
+    if st.button("Clean only"):
         result = agent.clean(data["main"], column_map)
         st.session_state["clean_result"] = result
         st.session_state["stock_sheet"] = stock
@@ -146,7 +168,7 @@ if uploaded is not None:
                            file_name="audit_log.csv", mime="text/csv")
 
         # Hisaab Agent: count the cleaned data.
-        if st.button("Hisaab karo"):
+        if st.button("Analyse only"):
             analysis = HisaabAgent().analyse(
                 clean, st.session_state.get("stock_sheet"))
             st.session_state["analysis"] = analysis
@@ -167,21 +189,21 @@ if uploaded is not None:
                      f"{'pass' if checks['monthly_sum_ok'] else 'FAIL'}")
 
             # Decision lines first: what to do, in rupees.
-            st.subheader("Kya karna hai — 3 faisle")
+            st.subheader("What to do next — 3 decisions")
             for line in a["decision_lines"]:
                 st.write(f"- {line}")
 
             # Charts, each with one Hindi line under it.
             st.subheader("Charts")
-            st.plotly_chart(a["charts"]["monthly"])
-            st.write(a["captions"]["monthly"])
-            st.plotly_chart(a["charts"]["by_city"])
-            st.write(a["captions"]["by_city"])
-            st.plotly_chart(a["charts"]["top_products"])
-            st.write(a["captions"]["top_products"])
+            st.plotly_chart(_theme(a["charts"]["monthly"]))
+            st.write(a.get("captions_en", a["captions"])["monthly"])
+            st.plotly_chart(_theme(a["charts"]["by_city"]))
+            st.write(a.get("captions_en", a["captions"])["by_city"])
+            st.plotly_chart(_theme(a["charts"]["top_products"]))
+            st.write(a.get("captions_en", a["captions"])["top_products"])
 
             # ABC: which products give the profit.
-            st.subheader("ABC — kaun se products kamai dete hain")
+            st.subheader("ABC — which products earn the profit")
             for group in a["abc_groups"]:
                 st.write(f"Group {group['group']}: {group['products']} products, "
                          f"{inr(group['profit'])} profit "
@@ -189,12 +211,12 @@ if uploaded is not None:
             st.dataframe(a["abc_table"])
 
             # Margin by city and by product.
-            st.subheader("Margin — har city aur product pe kitna profit")
+            st.subheader("Margin by city and product")
             st.dataframe(a["margin_by_city"])
             st.dataframe(a["margin_by_product"])
 
             # Dead stock and sell-through.
-            st.subheader("Dead stock — paisa kahan phansa hai")
+            st.subheader("Dead stock — money stuck in unsold stock")
             st.write(f"Total stuck: **{inr(a['dead_stock_rupees'])}**")
             if a["dead_stock"] is not None and len(a["dead_stock"]):
                 st.dataframe(a["dead_stock"])
@@ -204,7 +226,7 @@ if uploaded is not None:
             st.dataframe(a["sell_through"].head(10))
 
             # Segmentation: fast, slow, dead.
-            st.subheader("Segmentation — fast, slow, ya dead")
+            st.subheader("Segmentation — fast, slow or dead")
             st.write(f"K-Means agrees with the rules on "
                      f"{a['kmeans_agreement'] * 100:.0f}% of products. "
                      "The rules are the truth, K-Means is only a label.")
@@ -212,7 +234,7 @@ if uploaded is not None:
                                             "weeks_sold", "rule", "kmeans_label"]])
 
             # Reorder list.
-            st.subheader("Reorder — abhi kya order karna hai")
+            st.subheader("Reorder — what to order now")
             st.write(f"Lead time: **{a['lead_time_days']} days**. "
                      f"Selling days in the file: **{a['selling_days']}**.")
             urgent = a["reorder"][a["reorder"]["status"] == "order now"]
@@ -222,7 +244,7 @@ if uploaded is not None:
                                        "reorder_point", "status", "order_qty"]])
 
             # Sawaal Agent: count everything again, independently.
-            if st.button("Sawaal karo"):
+            if st.button("Verify only"):
                 check = SawaalAgent().verify(
                     a, st.session_state["clean_result"],
                     st.session_state["raw_path"])
@@ -234,11 +256,11 @@ if uploaded is not None:
                 for item in c["checks"]:
                     mark = "PASS" if item["passed"] else "FAIL"
                     st.write(f"[{mark}] {item['name']}: {item['detail']}")
-                st.subheader("Findings — kya pakda gaya")
+                st.subheader("Findings — what was caught")
                 for finding in c["findings"]:
                     st.warning(finding)
                 if c["failure_notes"]:
-                    st.subheader("Failure notes — kya galat hai")
+                    st.subheader("Failure notes — what is wrong")
                     for note in c["failure_notes"]:
                         st.write(f"- {note}")
                 if c["verified"]:
@@ -254,7 +276,7 @@ if uploaded is not None:
                 value=False,
                 help="Tick this to skip Gemini completely. The summary is "
                      "written from fixed templates, no internet needed.")
-            if st.button("Report banao"):
+            if st.button("Build report only"):
                 ml = st.session_state.get("ml_result", {})
                 report = BataoAgent(use_llm=not no_llm).report(
                     st.session_state["clean_result"], a,
@@ -292,7 +314,7 @@ if uploaded is not None:
                     file_name="summary_english.txt", mime="text/plain")
 
             # ML: forecast, anomalies, basket, product forecasts.
-            if st.button("ML chalao — forecast, anomalies, basket"):
+            if st.button("Run forecast, anomalies and basket"):
                 forecast = forecast_sales(clean)
                 top_products = forecast_top_products(clean, a)
                 anomalies = detect_anomalies(
@@ -308,7 +330,7 @@ if uploaded is not None:
             if "ml_result" in st.session_state:
                 ml = st.session_state["ml_result"]
                 f = ml["forecast"]
-                st.subheader("ML — Forecast (agle mahine ka andaza)")
+                st.subheader("Forecast — next month, with its error bar")
                 if f["status"] != "ok":
                     st.write(f["reason"])
                 else:
@@ -363,7 +385,7 @@ if uploaded is not None:
                     st.plotly_chart(fig)
 
                 # Anomalies: what looked wrong, why, and what to do.
-                st.subheader("ML — Anomalies (kya gadbad laga)")
+                st.subheader("Anomalies — what looked wrong, and why")
                 anomalies = ml["anomalies"]
                 st.write(f"{len(anomalies)} anomalies found.")
                 if anomalies:
@@ -378,7 +400,7 @@ if uploaded is not None:
                     st.dataframe(pd.DataFrame(rows))
 
                 # Basket: which products sell together.
-                st.subheader("ML — Basket (saath me kya bikta hai)")
+                st.subheader("Bought together — basket pairs")
                 pairs = ml["pairs"]
                 if not pairs:
                     st.write("Koi pair 10+ bills me nahi mila — "
@@ -394,7 +416,7 @@ if uploaded is not None:
                         st.write(f"  {pair['decision']}")
 
                 # Product forecasts: how much to order next month, in units.
-                st.subheader("ML — Product forecast (kitna order karna hai)")
+                st.subheader("Product forecast — how much to order")
                 top = ml["top_products"]
                 rows = []
                 short = []
@@ -420,7 +442,7 @@ if uploaded is not None:
 
                 # Break-even: report bechoge to kitni report bechni hai.
                 # Khud chalane wale ka kharcha Rs 0 hai, to uska break-even 0.
-                st.subheader("Break-even — kitni report bechni hai")
+                st.subheader("Break-even — reports needed to cover costs")
                 be = break_even()
                 if be["status"] == "ok":
                     st.write(be["line"])

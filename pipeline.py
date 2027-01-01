@@ -141,6 +141,9 @@ def save_report_files(report, folder):
     paths["hindi"] = os.path.join(folder, "summary_hindi.txt")
     with open(paths["hindi"], "w", encoding="utf-8") as f:
         f.write(report["summary_hindi"])
+    paths["html"] = os.path.join(folder, "report.html")
+    with open(paths["html"], "w", encoding="utf-8") as f:
+        f.write(report.get("html_report", ""))
     paths["english"] = os.path.join(folder, "summary_english.txt")
     with open(paths["english"], "w", encoding="utf-8") as f:
         f.write(report["summary_english"])
