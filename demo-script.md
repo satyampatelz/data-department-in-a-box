@@ -33,19 +33,22 @@ karo, nahi to har din ₹26 ki sales jayegi."
 "Teesra agent — Sawaal. Ye dobara gin-ta hai. Dekho — file ke neeche
 Total likha hai ₹8,45,000. Par asli total hai ₹2,51,824. Farak:
 ₹5,93,176. File ka Total galat tha — Sawaal ne live pakad liya.
-Sab check pass — Verified."
+Dus check pass — Verified."
 
 ## 6. Batao delivers the report
 
 "Chautha agent — Batao. Ye clean Excel file deta hai — Dashboard,
-Audit Log, sab kuchh. Aur ek page ki summary — Hindi me bhi, English
-me bhi — aakhir me 3 decision lines, rupee me."
+Audit Log, sab kuchh. Ek page ki HTML report bhi, phone par khulti
+hai. Aur summary — Hindi me bhi, English me bhi — aakhir me 3
+decision lines, rupee me."
 
 ## 7. Forecast
 
-"ML wala hissa — December ka forecast: ₹53,725. Range: ₹39,243 se
-₹68,207. Aur ek baat — forecast ek guess hai, isliye range ke saath
-aata hai."
+"ML wala hissa — December ka forecast: ₹55,419. Range: ₹44,344 se
+₹66,495. Paanch methods ek hi holdout par test hue, ARIMA jeeta —
+pichhle 14 din me 49.5% galti. Aur ek baat — forecast ek guess hai,
+isliye range ke saath aata hai. Ek aur cheez jo agent ne pakdi:
+Mustard Oil ka daam ₹180 se ₹198 ho gaya, 10% badha."
 
 ## 8. Closing
 

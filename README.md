@@ -1,9 +1,14 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Tests 92/92 passing](https://img.shields.io/badge/tests-92%2F92_passing-brightgreen)
+![Tests 99/99 passing](https://img.shields.io/badge/tests-99%2F99_passing-brightgreen)
 ![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
 ![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
+
+![Report preview](docs-report.png)
+
+*The one-page report on the demo file. Every number below is from that
+file, re-counted by the Checker.*
 
 ## Demo video
 
@@ -56,7 +61,16 @@ It only reads the CLEANED data from Safai, never the raw file.
 6. **Reorder list.** Daily sales rate × 3 days lead time = reorder point.
    Days of stock left per product and city. "Order now" if stock finishes
    within the lead time.
-7. **Decision lines.** Max 3 lines, each ending in a rupee value, in
+7. **Returns, rankings, price changes.** Negative rows are returns:
+   gross sales, returns in rupees and return rate are reported
+   separately (net sales already include them). City and product
+   rankings carry their share of sales. A product whose weighted
+   average price moved 5% or more between the two halves of the period
+   is named with before/after price and row counts (demo file: Mustard
+   Oil 1l ₹180 → ₹198, +10%, on 12+13 rows). Without a cost column,
+   profit is never guessed — the report says so and still gives the
+   one honest sales decision.
+8. **Decision lines.** Max 3 lines, each ending in a rupee value, in
    simple words. On the demo file: 10 A-products give 81% of the profit
    (₹29,903); ₹8,681 is stuck in dead stock; Sugar in Patna is out of
    stock — order 18 now, or lose ₹26 a day.
@@ -85,7 +99,10 @@ independently. It is deterministic — rules only, no ML, no guessing.
 7. **The ABC claim, re-checked.** The A-group profit share is recomputed
    from scratch and compared with the Analyst's claim. Total profit and
    margin are recomputed the same way.
-8. **The Checker loop.** On a mismatch, the Checker writes a failure note
+8. **Headline insights, re-checked.** Returns, gross sales, bill
+   count and average bill are recomputed from raw and compared — the
+   tenth check.
+9. **The Checker loop.** On a mismatch, the Checker writes a failure note
    with the EXACT mismatch ("Your grand total is ₹2,52,824. My
    recomputation says ₹2,51,824. Difference: ₹1,000."). The Analyst fixes
    it and the Checker re-runs. Maximum 2 rounds of send-back. If it still
@@ -279,6 +296,7 @@ python tests/test_reporter.py
 python tests/test_ml.py
 python tests/test_pipeline.py
 python tests/test_file_reader.py
+python tests/test_robustness.py
 ```
 
 ## Demo data
@@ -295,7 +313,9 @@ planted price rise. `data/make_demo_data.py` rebuilds it.
 ## Project layout
 
 ```
-app.py                  # Streamlit UI: upload, health report, clean, analysis, checker, report
+app.py                  # Streamlit UI: premium English layout, upload, run everything, downloads
+ui.py                   # Presentation layer: ledger-green/brass CSS, hero KPI card, agent strip
+agents/html_report.py   # One-page standalone HTML report (phone-friendly, no internet)
 pipeline.py             # One-click run: Clean -> Hisaab -> Sawaal -> ML -> Report, with plain Hindi messages for bad files
 requirements.txt        # Python libraries to install first: pip install -r requirements.txt
 agents/cleaner.py       # Safai Agent (two passes: Profile, then Clean)
