@@ -113,7 +113,9 @@ class SafaiAgent:
         for norm, raws_in_group in sorted(groups.items(),
                                           key=lambda kv: -sum(kv[1].values())):
             dev = [r for r in raws_in_group if r in DEVANAGARI_CITIES]
-            if dev:
+            if column_name == "product" and norm.split(" ")[0] in set(PRODUCT_SYNONYMS.values()):
+                display = _display_name(norm)
+            elif dev:
                 display = DEVANAGARI_CITIES[dev[0]]
             else:
                 top_raw = max(raws_in_group, key=lambda r: raws_in_group[r])
@@ -188,6 +190,13 @@ class SafaiAgent:
                            f"{len(unreadable_dates)} unreadable",
                            "dates parsed, ambiguous read as DD/MM",
                            "Day-first is the Indian default", "sure", len(work))
+            from datetime import date as _date
+            future = [d for d in parsed if d is not None and d > _date.today()]
+            if future:
+                self.audit.add("Flagged future dates", "date",
+                               f"{len(future)} rows", "kept, date flagged",
+                               "Date is in the future — check the year",
+                               "sure", len(future))
             if unreadable_dates:
                 self.audit.add("Flagged unreadable dates", "date",
                                f"{len(unreadable_dates)} rows", "kept, date left blank",
@@ -258,7 +267,9 @@ class SafaiAgent:
         duplicates_removed = 0
         key_cols = [c for c in ["bill_no", "date", "product", "amount"]
                     if c in work.columns]
-        if len(key_cols) >= 3:
+        # Without bill numbers, two identical rows may be two real
+        # sales. Only a shared bill number proves a duplicate.
+        if "bill_no" in key_cols and len(key_cols) >= 3:
             before = len(work)
             if "bill_no" in key_cols:
                 # Blank bill numbers cannot prove two sales are one bill.
@@ -268,7 +279,7 @@ class SafaiAgent:
                     work[~has_bill],
                 ]).sort_index()
             else:
-                work = work.drop_duplicates(subset=key_cols, keep="first")
+                pass
             duplicates_removed = before - len(work)
             if duplicates_removed:
                 self.audit.add("Removed duplicate bills", "bill_no",

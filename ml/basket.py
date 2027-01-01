@@ -83,9 +83,17 @@ def basket_analysis(clean, min_bills=MIN_BILLS, min_confidence=MIN_CONFIDENCE):
             "confidence_pct": float(row["confidence"] * 100),
             "a_bills": a_bills,
             "combined_sales": pair_sales[key],
-            "decision": (f"{bills_together} bills me {a} ke saath {b} bhi bika. "
+            "lift": float(row["lift"]),
+            "decision": (f"{a} + {b} — {bills_together} bills "
+                         f"({row['confidence'] * 100:.0f}%). "
                          f"Dono ko saath rakho, combo offer lagao. Dono mil ke "
                          f"{inr(pair_sales[key])} ki sales dete hain."),
+            "decision_en": (f"{a} + {b} sold together in "
+                            f"{bills_together} bills "
+                            f"({row['confidence'] * 100:.0f}% of {a} bills). "
+                            "Keep them together and try a combo offer. "
+                            f"Together they bring {inr(pair_sales[key])} "
+                            "in sales."),
         })
     return out
 

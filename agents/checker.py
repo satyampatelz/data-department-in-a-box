@@ -106,16 +106,14 @@ class SawaalAgent:
         # Step 6: remove exact duplicate bills, count them.
         key_cols = [c for c in ["bill_no", "date", "product", "amount"]
                     if c in work.columns]
-        if len(key_cols) >= 3:
+        if "bill_no" in key_cols and len(key_cols) >= 3:
             before = len(work)
-            if "bill_no" in key_cols:
+            if True:
                 has_bill = work["bill_no"].astype(str).str.strip() != ""
                 work = pd.concat([
                     work[has_bill].drop_duplicates(subset=key_cols, keep="first"),
                     work[~has_bill],
                 ]).sort_index()
-            else:
-                work = work.drop_duplicates(subset=key_cols, keep="first")
             counts["duplicates"] = before - len(work)
         counts["rows_out"] = len(work)
         return work.reset_index(drop=True), counts
@@ -396,7 +394,7 @@ class SawaalAgent:
                                float(analyst_result["total_profit"]))
             sales_known = float(analyst_result.get("sales_with_cost") or 0)
             my_margin = (100 * claim["total_profit"] / sales_known
-                         if sales_known else 0.0)
+                         if sales_known > 0 else 0.0)
             margin_ok = abs(my_margin
                             - float(analyst_result["margin_pct"])) <= 0.1
             checks.append({
@@ -415,6 +413,34 @@ class SawaalAgent:
                     f"({float(analyst_result['margin_pct']):.1f}%). My "
                     f"recomputation says {inr(claim['total_profit'])} "
                     f"({my_margin:.1f}%).")
+
+        # Check 10: headline insights — returns, gross, average bill,
+        # top-city share — recomputed from the rebuilt raw data.
+        ins = analyst_result.get("insights") or {}
+        neg = rebuilt[rebuilt["amount"] < 0]
+        my_returns = float(-neg["amount"].sum()) if len(neg) else 0.0
+        my_gross = float(rebuilt.loc[rebuilt["amount"] > 0, "amount"].sum())
+        bills = 0
+        if "bill_no" in rebuilt.columns:
+            vals = rebuilt["bill_no"].astype(str).str.strip()
+            bills = int(vals[vals != ""].nunique())
+        my_avg = mine["grand"] / bills if bills else None
+        headline_ok = (
+            _close(my_returns, float(ins.get("returns_rupees") or 0))
+            and _close(my_gross, float(ins.get("gross_sales") or 0))
+            and bills == int(ins.get("bills") or 0)
+            and ((my_avg is None and ins.get("avg_bill") is None)
+                 or (my_avg is not None and ins.get("avg_bill") is not None
+                     and _close(my_avg, float(ins["avg_bill"])))))
+        checks.append({
+            "name": "Headline insights", "passed": headline_ok,
+            "detail": f"Returns {inr(my_returns)} on {len(neg)} rows, "
+                      f"gross sales {inr(my_gross)}, {bills} bills, "
+                      f"average bill {inr(my_avg) if my_avg else 'unknown'} "
+                      "— recomputed from raw."})
+        if not headline_ok:
+            notes.append("Your headline insights (returns/gross/bills/"
+                         "average bill) do not match my recomputation.")
 
         # Finding 1: the file's own Total row — caught, not trusted.
         if counts["total_stated"] is not None:

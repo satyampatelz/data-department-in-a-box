@@ -8,17 +8,17 @@ ROLES = ["date", "product", "city", "quantity", "unit_price", "amount",
 
 # Synonym dictionary: Hindi + English + common typos for each role.
 SYNONYMS = {
-    "date": ["date", "tarikh", "तारीख", "din", "day", "dt", "bill date",
+    "date": ["date", "tarikh", "tareekh", "tarik", "tithi", "तारीख", "din", "day", "dt", "bill date",
              "sale date", "दिनांक", "invoice date", "transaction date"],
-    "product": ["product", "item", "maal", "saman", "उत्पाद", "vastu", "name",
+    "product": ["product", "item", "maal", "saman", "samaan", "cheez", "उत्पाद", "vastu", "name",
                 "product name", "item name", "चीज़", "item description", "sku"],
-    "city": ["city", "sheher", "शहर", "place", "location", "town", "nagar",
+    "city": ["city", "sheher", "shahar", "gaon", "branch", "store", "dukaan", "शहर", "place", "location", "town", "nagar",
              "शहर का नाम"],
-    "quantity": ["qty", "quantity", "matra", "मात्रा", "qnty", "quntity",
+    "quantity": ["qty", "quantity", "matra", "maatra", "piece", "pieces", "मात्रा", "qnty", "quntity",
                  "qt", "units", "nos", "count", "qty sold", "units sold"],
-    "unit_price": ["price", "rate", "unit price", "per unit", "mrp", "kimat",
+    "unit_price": ["price", "rate", "daam", "bhav", "bhaav", "unit price", "per unit", "mrp", "kimat",
                    "कीमत", "unit rate", "selling price", "sale price"],
-    "amount": ["amount", "total", "amt", "amt rs", "seles", "sales", "rupees",
+    "amount": ["amount", "total", "amt", "rakam", "raqam", "kul rakam", "paisa", "paise", "jod", "amt rs", "seles", "sales", "rupees",
                "rashi", "रकम", "बिक्री", "बिकरी", "total amount", "bill amount",
                "value", "rs", "inr", "net amount", "line total"],
     "bill_no": ["bill no", "bill", "billno", "invoice", "receipt",
@@ -26,7 +26,7 @@ SYNONYMS = {
                 "invoice number", "order id"],
     "customer": ["customer", "grahak", "ग्राहक", "buyer", "client", "cust",
                  "customer name", "party name"],
-    "cost_price": ["cost price", "cost", "purchase price", "buy price",
+    "cost_price": ["cost price", "cost", "lagat", "laagat", "kharid daam", "khareed", "purchase price", "buy price",
                    "लागत", "kharid", "purchase rate"],
 }
 

@@ -70,6 +70,15 @@ def _clean_stock(stock):
         min_count=1)
 
 
+def _bill_count(frame):
+    # Bills are only countable when the file has bill numbers. Without
+    # them, rows are rows — never pretend each row is a bill.
+    if "bill_no" in frame.columns:
+        vals = frame["bill_no"].astype(str).str.strip()
+        return int(vals[vals != ""].nunique())
+    return 0
+
+
 class HisaabAgent:
     # The analyst. It only reads the CLEANED data from Safai, never the raw file.
     def __init__(self, lead_time_days=LEAD_TIME_DAYS):
@@ -201,17 +210,20 @@ class HisaabAgent:
         def rule(row):
             if row["units"] == 0:
                 return "dead"
-            if row["weeks_sold"] >= 0.75 * total_weeks:
+            if total_weeks and row["weeks_sold"] >= 0.75 * total_weeks:
                 return "fast"
             return "slow"
         table["rule"] = table.apply(rule, axis=1)
         # K-Means on sales, profit, bills. Scaled first, so sales does not win by size.
         # A tiny shop may have only one or two products, so use fewer clusters.
         features = table[["sales", "profit", "bills"]].fillna(0).values
-        scaled = StandardScaler().fit_transform(features)
         cluster_count = min(3, len(table))
-        model = KMeans(n_clusters=cluster_count, random_state=42, n_init=10)
-        table["cluster"] = model.fit_predict(scaled)
+        if cluster_count <= 1 or float(features.std()) == 0:
+            table["cluster"] = 0
+        else:
+            scaled = StandardScaler().fit_transform(features)
+            model = KMeans(n_clusters=cluster_count, random_state=42, n_init=10)
+            table["cluster"] = model.fit_predict(scaled)
         # Name each cluster by its average units per week: most = fast.
         # The lowest cluster is "dead" only if it truly sold nothing.
         table["units_per_week"] = (table["units"] / total_weeks
@@ -247,7 +259,8 @@ class HisaabAgent:
             lambda r: r["sales"] / r["units"] if r["units"] else None, axis=1)
         merged = stock.merge(sold, on=["product", "city"], how="left")
         merged["units"] = merged["units"].fillna(0)
-        merged["daily_rate"] = merged["units"] / selling_days
+        merged["daily_rate"] = (merged["units"].clip(lower=0)
+                                / selling_days if selling_days else 0)
         merged["days_left"] = merged.apply(
             lambda r: (r["stock_qty"] / r["daily_rate"]
                        if r["daily_rate"] > 0 else float("inf")), axis=1)
@@ -289,7 +302,16 @@ class HisaabAgent:
         charts["top_products"] = fig
         captions["top_products"] = (f"{top.iloc[0]['product']} sabse zyada bikta hai "
                                     f"— {inr(top.iloc[0]['sales'])} ki sales.")
-        return charts, captions
+        captions_en = {}
+        if "monthly" in captions:
+            best = by_month.loc[by_month["sales"].idxmax()]
+            captions_en["monthly"] = (f"{best['month']} was the biggest "
+                                      f"month — {inr(best['sales'])} in sales.")
+        captions_en["by_city"] = (f"{top_city['city']} has the highest "
+                                  f"sales — {inr(top_city['sales'])}.")
+        captions_en["top_products"] = (f"{top.iloc[0]['product']} sells "
+                                       f"the most — {inr(top.iloc[0]['sales'])}.")
+        return charts, captions, captions_en
 
     # Three decision lines, each ending in a rupee value. Max 3.
     def _decision_lines(self, abc_summary, abc_table, dead, dead_rupees, reorder):
@@ -324,7 +346,26 @@ class HisaabAgent:
     def _insights(self, work, grand, by_city, by_product, by_month,
                   abc_table):
         insights = {}
-        bills = int(work["bill_no"].nunique()) if "bill_no" in work else 0
+        bills = _bill_count(work)
+        # Returns are negative rows. Net sales already include them;
+        # show gross and returns separately so the owner sees both.
+        neg = work[work["amount"] < 0]
+        insights["returns_count"] = int(len(neg))
+        insights["returns_rupees"] = float(-neg["amount"].sum()) if len(neg) else 0.0
+        insights["gross_sales"] = float(work.loc[work["amount"] > 0, "amount"].sum())
+        insights["return_rate_pct"] = (100 * insights["returns_rupees"]
+                                       / insights["gross_sales"]
+                                       if insights["gross_sales"] else 0.0)
+        # City and product ranking with share, for the report tables.
+        insights["city_ranking"] = [
+            {"city": str(r["city"]), "sales": float(r["sales"]),
+             "share_pct": 100 * float(r["sales"]) / grand if grand else 0.0}
+            for _, r in by_city.sort_values("sales", ascending=False).iterrows()]
+        insights["product_ranking"] = [
+            {"product": str(r["product"]), "sales": float(r["sales"]),
+             "share_pct": 100 * float(r["sales"]) / grand if grand else 0.0}
+            for _, r in by_product.sort_values("sales", ascending=False).head(10).iterrows()]
+        insights["price_changes"] = self._price_changes(work)
         insights["bills"] = bills
         insights["avg_bill"] = grand / bills if bills else None
         if len(by_city) and grand:
@@ -361,10 +402,46 @@ class HisaabAgent:
                 insights["top_profit"] = float(top["profit"])
         return insights
 
+    # Price change per product: weighted price (sales/units) in the
+    # first half of the period vs the second half. Only products with
+    # enough rows on both sides; a hint with counts, never proof.
+    def _price_changes(self, work):
+        dated = work[work["date"].notna() & work["quantity"].notna()
+                     & (work["quantity"] > 0) & (work["amount"] > 0)].copy()
+        if len(dated) < 20:
+            return []
+        dated["d"] = pd.to_datetime(dated["date"])
+        mid = dated["d"].median()
+        out = []
+        for product, part in dated.groupby("product"):
+            first, second = part[part["d"] <= mid], part[part["d"] > mid]
+            if len(first) < 8 or len(second) < 8:
+                continue
+            p1 = first["amount"].sum() / first["quantity"].sum()
+            p2 = second["amount"].sum() / second["quantity"].sum()
+            if not p1:
+                continue
+            change = 100 * (p2 - p1) / p1
+            if abs(change) >= 5:
+                out.append({"product": str(product),
+                            "price_before": float(p1), "price_after": float(p2),
+                            "change_pct": float(change),
+                            "rows_before": int(len(first)),
+                            "rows_after": int(len(second)),
+                            "units_before": float(first["quantity"].sum()),
+                            "units_after": float(second["quantity"].sum())})
+        return sorted(out, key=lambda x: -abs(x["change_pct"]))[:5]
+
     # Run the whole analysis. clean = Safai's cleaned dataframe.
     # stock = the Stock sheet (raw, as read from the file) or None.
     def analyse(self, clean, stock=None):
         work = clean.copy()
+        # Files without bill numbers must not crash ABC/segmentation.
+        # A blank bill column keeps counts honest (0 known bills).
+        if "bill_no" not in work.columns:
+            work["bill_no"] = ""
+        if "quantity" not in work.columns:
+            work["quantity"] = float("nan")
         work["profit_row"] = (work["amount"]
                               - work["quantity"] * work["cost_price"]
                               if "cost_price" in work.columns else 0)
@@ -387,7 +464,7 @@ class HisaabAgent:
             total_cost = float((known["quantity"]
                                 * known["cost_price"]).sum())
             margin_pct = (100 * total_profit / sales_with_cost
-                          if sales_with_cost else 0)
+                          if sales_with_cost > 0 else 0)
             margin_by_product = abc_table[["product", "sales", "profit", "units",
                                            "bills"]].copy()
             margin_by_product["margin_pct"] = (100 * margin_by_product["profit"]
@@ -404,11 +481,23 @@ class HisaabAgent:
             segmentation, agreement = None, None
         dead, sell_through, dead_rupees = self._dead_stock(work, clean_stock)
         reorder = self._reorder(work, clean_stock)
-        charts, captions = self._charts(by_month, by_city, by_product)
+        charts, captions, captions_en = self._charts(by_month, by_city, by_product)
         decision_lines = []
         if has_cost:
             decision_lines = self._decision_lines(abc_summary, abc_table, dead,
                                                   dead_rupees, reorder)
+        else:
+            # Without cost there is no profit to rank. Say so, and still
+            # give the one honest sales decision the data supports.
+            top = by_product.sort_values("sales", ascending=False)
+            if len(top) and grand:
+                first = top.iloc[0]
+                decision_lines = [
+                    f"{first['product']} sabse zyada bikta hai "
+                    f"({inr(first['sales'])}, kul sales ka "
+                    f"{100 * float(first['sales']) / grand:.0f}%). "
+                    "Profit ginne ke liye file me cost price wala column "
+                    "jodo — bina cost ke profit ka andaza nahi lagaya."]
         return {
             "grand_total": grand,
             "city_totals": by_city,
@@ -431,12 +520,14 @@ class HisaabAgent:
             "selling_days": int(work["date"].nunique()),
             "lead_time_days": self.lead_time_days,
             "decision_lines": decision_lines,
+            "has_cost": bool(has_cost),
             "profit_coverage_pct": profit_coverage_pct,
             "sales_with_cost": sales_with_cost,
             "insights": self._insights(work, grand, by_city, by_product,
                                        by_month, abc_table),
             "charts": charts,
             "captions": captions,
+            "captions_en": captions_en,
         }
 
 

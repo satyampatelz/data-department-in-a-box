@@ -69,7 +69,21 @@ class BataoAgent:
         if "date" in clean.columns:
             dates = pd.to_datetime(clean["date"], errors="coerce").dropna()
             if len(dates):
-                first, last = dates.min().date(), dates.max().date()
+                # A couple of far-out dates (ambiguous DD/MM reads) must
+                # not stretch the stated period. Main period = the
+                # months holding at least 5% of dated rows each side.
+                months = dates.dt.to_period("M")
+                counts = months.value_counts().sort_index()
+                main_months = counts[counts >= max(2, 0.05 * len(dates))]
+                if len(main_months):
+                    lo, hi = main_months.index.min(), main_months.index.max()
+                    inside = dates[(months >= lo) & (months <= hi)]
+                    outside = int(len(dates) - len(inside))
+                    first, last = inside.min().date(), inside.max().date()
+                    facts["outside_period_rows"] = outside
+                else:
+                    first, last = dates.min().date(), dates.max().date()
+                    facts["outside_period_rows"] = 0
                 facts["period_hi"] = (f"{_short_date(first)} se "
                                       f"{_short_date(last)} tak")
                 facts["period_en"] = (f"{_short_date(first)} to "
@@ -105,6 +119,10 @@ class BataoAgent:
         facts["trend_pct"] = insights.get("trend_pct")
         facts["loss_products"] = insights.get("loss_products") or []
         facts["profit_coverage_pct"] = analysis.get("profit_coverage_pct")
+        facts["returns_count"] = insights.get("returns_count") or 0
+        facts["returns_rupees"] = inr(insights.get("returns_rupees") or 0)
+        facts["gross_sales"] = inr(insights.get("gross_sales") or 0)
+        facts["price_changes"] = insights.get("price_changes") or []
         # What the Checker said, if it ran.
         facts["check_report"] = check_report
         return facts
@@ -113,9 +131,21 @@ class BataoAgent:
     def _summary_hindi_template(self, facts, decision_lines):
         lines = ["Dukaan ka hisaab" + (f" — {facts['period_hi']}"
                                        if facts["period_hi"] else "")]
-        lines.append(f"Kul sales: {facts['grand']} | "
-                     f"Kul profit: {facts['profit']} | "
-                     f"Margin: {facts['margin']}")
+        if facts["has_cost"]:
+            lines.append(f"Kul sales: {facts['grand']} | "
+                         f"Kul profit: {facts['profit']} | "
+                         f"Margin: {facts['margin']}")
+        else:
+            lines.append(f"Kul sales: {facts['grand']} | Profit: cost price "
+                         "file me nahi hai, isliye profit nahi ginna gaya")
+        if facts.get("returns_count"):
+            lines.append(f"Returns: {facts['returns_count']} rows me "
+                         f"{facts['returns_rupees']} wapas gaya. "
+                         f"Returns se pehle kul sales {facts['gross_sales']} thi.")
+        if facts.get("outside_period_rows"):
+            lines.append(f"{facts['outside_period_rows']} rows ki date is "
+                         "period se bahar hai — date check kar lena, "
+                         "total me wo bhi ginni gayi hain.")
         lines.append(f"{facts['rows_in']} rows aayi, {facts['rows_out']} saaf hui. "
                      f"{facts['duplicates']} duplicate bills hataye, "
                      f"{facts['no_amount']} rows me amount nahi tha.")
@@ -139,6 +169,11 @@ class BataoAgent:
                 for p in facts["loss_products"][:3])
             lines.append(f"Ghaate me bik raha hai: {names}. "
                          "Daam ya cost check karo.")
+        for pc in facts.get("price_changes", [])[:2]:
+            lines.append(f"Daam badla: {pc['product']} ka average daam "
+                         f"{inr(pc['price_before'])} se {inr(pc['price_after'])} "
+                         f"({pc['change_pct']:+.0f}%, {pc['rows_before']}+"
+                         f"{pc['rows_after']} rows par).")
         coverage = facts.get("profit_coverage_pct")
         if coverage is not None and coverage < 99.5:
             lines.append(f"Profit sirf {coverage:.0f}% sales par ginna gaya "
@@ -149,8 +184,7 @@ class BataoAgent:
         if facts["pairs"]:
             lines.append("Saath me bikta hai:")
             for pair in facts["pairs"]:
-                lines.append(f"- {pair['a']} + {pair['b']} — {pair['bills']} bills "
-                             f"({pair['confidence_pct']:.0f}%). {pair['decision']}")
+                lines.append(f"- {pair['decision']}")
         check = facts["check_report"]
         if check is None:
             lines.append("Sawaal Agent ne abhi check nahi kiya.")
@@ -173,9 +207,21 @@ class BataoAgent:
     def _summary_english_template(self, facts, decision_lines_en):
         lines = ["Your shop report" + (f" — {facts['period_en']}"
                                        if facts["period_en"] else "")]
-        lines.append(f"Total sales: {facts['grand']} | "
-                     f"Total profit: {facts['profit']} | "
-                     f"Margin: {facts['margin']}")
+        if facts["has_cost"]:
+            lines.append(f"Total sales: {facts['grand']} | "
+                         f"Total profit: {facts['profit']} | "
+                         f"Margin: {facts['margin']}")
+        else:
+            lines.append(f"Total sales: {facts['grand']} | Profit: no cost "
+                         "price in the file, so profit was not counted")
+        if facts.get("returns_count"):
+            lines.append(f"Returns: {facts['returns_rupees']} came back on "
+                         f"{facts['returns_count']} rows. Sales before "
+                         f"returns were {facts['gross_sales']}.")
+        if facts.get("outside_period_rows"):
+            lines.append(f"{facts['outside_period_rows']} rows are dated "
+                         "outside this period — check those dates; they "
+                         "are included in the total.")
         lines.append(f"{facts['rows_in']} rows came in, {facts['rows_out']} "
                      f"cleaned. {facts['duplicates']} duplicate bills removed, "
                      f"{facts['no_amount']} rows had no amount.")
@@ -199,6 +245,11 @@ class BataoAgent:
                 for p in facts["loss_products"][:3])
             lines.append(f"Selling at a loss: {names}. "
                          "Check the price or the cost.")
+        for pc in facts.get("price_changes", [])[:2]:
+            lines.append(f"Price change: {pc['product']} average price "
+                         f"{inr(pc['price_before'])} to {inr(pc['price_after'])} "
+                         f"({pc['change_pct']:+.0f}%, on {pc['rows_before']}+"
+                         f"{pc['rows_after']} rows).")
         coverage = facts.get("profit_coverage_pct")
         if coverage is not None and coverage < 99.5:
             lines.append(f"Profit was counted on only {coverage:.0f}% of "
@@ -209,8 +260,7 @@ class BataoAgent:
         if facts["pairs"]:
             lines.append("Bought together:")
             for pair in facts["pairs"]:
-                lines.append(f"- {pair['a']} + {pair['b']} — {pair['bills']} bills "
-                             f"({pair['confidence_pct']:.0f}%). {pair['decision']}")
+                lines.append(f"- {pair.get('decision_en', pair['decision'])}")
         check = facts["check_report"]
         if check is None:
             lines.append("The Checker has not run yet.")
@@ -232,6 +282,15 @@ class BataoAgent:
     # The same 3 decision lines as Hisaab, but in English. Same data, same rupees.
     def _decision_lines_english(self, analysis):
         if analysis["abc_table"] is None:
+            top = analysis["product_totals"].sort_values(
+                "sales", ascending=False)
+            if len(top) and analysis["grand_total"]:
+                first = top.iloc[0]
+                return [f"{first['product']} sells the most "
+                        f"({inr(first['sales'])}, "
+                        f"{100 * float(first['sales']) / analysis['grand_total']:.0f}% "
+                        "of sales). Add a cost price column to count "
+                        "profit — without cost, no profit was guessed."]
             return []
         lines = []
         # Line 1: ABC — the products that give most of the profit.
@@ -403,7 +462,8 @@ class BataoAgent:
             ws["B4"] = f"=SUM({profit})"
             ws["B4"].number_format = "#,##0"
             ws["A5"] = "Margin %"
-            ws["B5"] = '=IF(B3=0,"",B4/B3)'
+            ws["B5"] = (f'=IF(SUMPRODUCT(({amount})*({profit}>""))=0,"",'
+                        f'B4/SUMPRODUCT(({amount})*({profit}>"")))')
             ws["B5"].number_format = "0.0%"
             row = 6
         ws[f"A{row}"] = "Rows cleaned"
