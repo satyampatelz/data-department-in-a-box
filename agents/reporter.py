@@ -98,6 +98,13 @@ class BataoAgent:
             facts["dead_names"] = ", ".join(
                 f"{r['product']} ({r['city']})"
                 for _, r in analysis["dead_stock"].iterrows())
+        insights = analysis.get("insights") or {}
+        facts["avg_bill"] = (inr(insights["avg_bill"])
+                             if insights.get("avg_bill") else "")
+        facts["bills"] = insights.get("bills") or 0
+        facts["trend_pct"] = insights.get("trend_pct")
+        facts["loss_products"] = insights.get("loss_products") or []
+        facts["profit_coverage_pct"] = analysis.get("profit_coverage_pct")
         # What the Checker said, if it ran.
         facts["check_report"] = check_report
         return facts
@@ -119,6 +126,23 @@ class BataoAgent:
             lines.append(f"{facts['abc_products']} products "
                          f"{facts['abc_share']} profit dete hain "
                          f"({facts['abc_profit']}).")
+        if facts.get("avg_bill"):
+            lines.append(f"Ek bill ka average {facts['avg_bill']} hai "
+                         f"({facts['bills']} bills).")
+        if facts.get("trend_pct") is not None:
+            direction = "badhi" if facts["trend_pct"] >= 0 else "ghati"
+            lines.append(f"Pichhle mahine se sales "
+                         f"{abs(facts['trend_pct']):.0f}% {direction} hai.")
+        if facts.get("loss_products"):
+            names = ", ".join(
+                f"{p['product']} ({inr(p['profit'])})"
+                for p in facts["loss_products"][:3])
+            lines.append(f"Ghaate me bik raha hai: {names}. "
+                         "Daam ya cost check karo.")
+        coverage = facts.get("profit_coverage_pct")
+        if coverage is not None and coverage < 99.5:
+            lines.append(f"Profit sirf {coverage:.0f}% sales par ginna gaya "
+                         "hai, baaki rows me cost nahi tha.")
         if facts["dead_names"]:
             lines.append(f"Dead stock: {facts['dead_rupees']} ka stock pada hai "
                          "jo bik nahi raha.")
@@ -162,6 +186,23 @@ class BataoAgent:
             lines.append(f"{facts['abc_products']} products give "
                          f"{facts['abc_share']} of the profit "
                          f"({facts['abc_profit']}).")
+        if facts.get("avg_bill"):
+            lines.append(f"Average bill is {facts['avg_bill']} "
+                         f"({facts['bills']} bills).")
+        if facts.get("trend_pct") is not None:
+            direction = "up" if facts["trend_pct"] >= 0 else "down"
+            lines.append(f"Sales are {direction} "
+                         f"{abs(facts['trend_pct']):.0f}% from last month.")
+        if facts.get("loss_products"):
+            names = ", ".join(
+                f"{p['product']} ({inr(p['profit'])})"
+                for p in facts["loss_products"][:3])
+            lines.append(f"Selling at a loss: {names}. "
+                         "Check the price or the cost.")
+        coverage = facts.get("profit_coverage_pct")
+        if coverage is not None and coverage < 99.5:
+            lines.append(f"Profit was counted on only {coverage:.0f}% of "
+                         "sales; the rest had no cost price.")
         if facts["dead_names"]:
             lines.append(f"Dead stock: {facts['dead_rupees']} of stock is lying "
                          "unsold.")

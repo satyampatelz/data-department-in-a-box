@@ -216,20 +216,23 @@ class SawaalAgent:
     def _abc_claim(self, rebuilt):
         if "cost_price" not in rebuilt.columns:
             return None
-        work = rebuilt.copy()
+        work = rebuilt[rebuilt["quantity"].notna()
+                       & rebuilt["cost_price"].notna()].copy()
+        if not len(work):
+            return None
         work["profit_row"] = work["amount"] - work["quantity"] * work["cost_price"]
         table = work.groupby("product")["profit_row"].sum().sort_values(ascending=False)
         total_profit = float(table.sum())
         if total_profit == 0:
             return None
-        # A = the first products whose cumulative profit share stays at or under 80%.
+        # A = products that together reach 80% of profit, including the
+        # product that crosses 80%. Loss products are never A.
         running, a_profit = 0.0, 0.0
         for _name, profit in table.items():
-            running += float(profit)
-            if running / total_profit * 100 <= 80:
-                a_profit += float(profit)
-            else:
+            if float(profit) <= 0 or running / total_profit * 100 >= 80:
                 break
+            a_profit += float(profit)
+            running += float(profit)
         return {"a_profit": a_profit,
                 "a_share": 100 * a_profit / total_profit,
                 "top_product": str(table.index[0]),
@@ -383,6 +386,35 @@ class SawaalAgent:
                              f"({a_group['profit_share']:.1f}%). My recomputation "
                              f"says {inr(claim['a_profit'])} "
                              f"({claim['a_share']:.1f}%).")
+
+        # Check 9: total profit and margin, recomputed on cost-known rows.
+        if claim is None:
+            checks.append({"name": "Profit and margin", "passed": True,
+                           "detail": "Skipped — no cost price in the file."})
+        else:
+            profit_ok = _close(claim["total_profit"],
+                               float(analyst_result["total_profit"]))
+            sales_known = float(analyst_result.get("sales_with_cost") or 0)
+            my_margin = (100 * claim["total_profit"] / sales_known
+                         if sales_known else 0.0)
+            margin_ok = abs(my_margin
+                            - float(analyst_result["margin_pct"])) <= 0.1
+            checks.append({
+                "name": "Profit and margin",
+                "passed": profit_ok and margin_ok,
+                "detail": f"Profit: analyst "
+                          f"{inr(analyst_result['total_profit'])}, recomputed "
+                          f"{inr(claim['total_profit'])}. Margin: analyst "
+                          f"{float(analyst_result['margin_pct']):.1f}%, "
+                          f"recomputed {my_margin:.1f}% on cost-known sales "
+                          f"{inr(sales_known)}."})
+            if not (profit_ok and margin_ok):
+                notes.append(
+                    f"Your profit/margin is wrong: you say "
+                    f"{inr(analyst_result['total_profit'])} "
+                    f"({float(analyst_result['margin_pct']):.1f}%). My "
+                    f"recomputation says {inr(claim['total_profit'])} "
+                    f"({my_margin:.1f}%).")
 
         # Finding 1: the file's own Total row — caught, not trusted.
         if counts["total_stated"] is not None:

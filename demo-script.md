@@ -24,7 +24,7 @@ Jo samajh nahi aaya, wo flag kiya — kuchh bhi chup-chap nahi badla.
 ## 4. Hisaab finds the numbers
 
 "Dusra agent — Hisaab. Total sales: ₹2,51,824. Profit: ₹37,138 —
-matlab 14.7%. Sirf 9 products 78% kamai dete hain. ₹8,681 ka stock pada
+matlab 14.7%. Sirf 10 products 81% kamai dete hain. ₹8,681 ka stock pada
 hai jo bik hi nahi raha. Aur Sugar Patna me khatam hai — abhi 18 order
 karo, nahi to har din ₹26 ki sales jayegi."
 

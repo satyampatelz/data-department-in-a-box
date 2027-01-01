@@ -1,7 +1,7 @@
 # Data Department in a Box — Safai + Hisaab + Sawaal + Batao Agents + ML
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Tests 89/89 passing](https://img.shields.io/badge/tests-89%2F89_passing-brightgreen)
+![Tests 92/92 passing](https://img.shields.io/badge/tests-92%2F92_passing-brightgreen)
 ![Cost ₹0](https://img.shields.io/badge/cost-%E2%82%B90-brightgreen)
 ![No LLM needed](https://img.shields.io/badge/LLM-optional-lightgrey)
 
@@ -44,7 +44,10 @@ It only reads the CLEANED data from Safai, never the raw file.
    profit, B = next 15%, C = the rest. Every percentage sits next to its
    raw count (bills, units).
 3. **Margin.** Total profit = sales − cost, margin % = profit ÷ sales,
-   broken down by product and by city.
+   broken down by product and by city. Profit is counted only on rows
+   where quantity and cost are known, and the report says what share of
+   sales that covers. Trend, average bill and loss-making products are
+   reported by name.
 4. **Dead stock + sell-through.** Stock that never sold, per product and
    city, in rupees. Sell-through = sold ÷ (sold + stock).
 5. **Segmentation.** Fast / slow / dead by simple rules (weeks sold).
@@ -54,8 +57,8 @@ It only reads the CLEANED data from Safai, never the raw file.
    Days of stock left per product and city. "Order now" if stock finishes
    within the lead time.
 7. **Decision lines.** Max 3 lines, each ending in a rupee value, in
-   simple words. On the demo file: 9 A-products give 78% of the profit
-   (₹28,803); ₹8,681 is stuck in dead stock; Sugar in Patna is out of
+   simple words. On the demo file: 10 A-products give 81% of the profit
+   (₹29,903); ₹8,681 is stuck in dead stock; Sugar in Patna is out of
    stock — order 18 now, or lose ₹26 a day.
 
 ## What the Sawaal Agent does
@@ -80,7 +83,8 @@ independently. It is deterministic — rules only, no ML, no guessing.
    the file says ₹8,45,000, the real total is ₹2,51,824 — a difference of
    ₹5,93,176. This is the demo moment.
 7. **The ABC claim, re-checked.** The A-group profit share is recomputed
-   from scratch and compared with the Analyst's claim.
+   from scratch and compared with the Analyst's claim. Total profit and
+   margin are recomputed the same way.
 8. **The Checker loop.** On a mismatch, the Checker writes a failure note
    with the EXACT mismatch ("Your grand total is ₹2,52,824. My
    recomputation says ₹2,51,824. Difference: ₹1,000."). The Analyst fixes

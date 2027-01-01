@@ -116,17 +116,21 @@ class HisaabAgent:
             # No positive profit means no honest profit share to show.
             table["profit_share"] = 0.0
         table["cumulative_share"] = table["profit_share"].cumsum()
-        # A: up to 80% of profit. B: 80-95%. C: the rest.
+        # A: products that together reach 80% of profit — the product that
+        # crosses 80% is still A (it is part of reaching 80%). Same for B/95%.
+        # Loss-making products are always C, never A or B.
         groups = []
+        previous_share = 0.0
         for _, row in table.iterrows():
-            if total_profit <= 0:
+            if total_profit <= 0 or row["profit"] <= 0:
                 groups.append("C")
-            elif row["cumulative_share"] <= 80:
+            elif previous_share < 80:
                 groups.append("A")
-            elif row["cumulative_share"] <= 95:
+            elif previous_share < 95:
                 groups.append("B")
             else:
                 groups.append("C")
+            previous_share = row["cumulative_share"]
         table["group"] = groups
         summary = []
         for name in ["A", "B", "C"]:
@@ -148,8 +152,15 @@ class HisaabAgent:
             units=("quantity", "sum")).reset_index()
         merged = stock.merge(sold, on=["product", "city"], how="left")
         merged["units"] = merged["units"].fillna(0)
-        # Cost price of each product, for the rupees stuck.
-        cost = clean.groupby("product")["cost_price"].first().to_dict()
+        # Cost price of each product, for the rupees stuck. Weighted by
+        # units sold, so one odd row cannot set the whole product's cost.
+        known = clean[clean["quantity"].notna() & clean["cost_price"].notna()]
+        cost = {}
+        for product, part in known.groupby("product"):
+            units = float(part["quantity"].sum())
+            if units:
+                cost[product] = float(
+                    (part["quantity"] * part["cost_price"]).sum() / units)
         merged["cost_price"] = merged["product"].map(cost)
         # Dead: stock is there, but nothing sold in the whole period.
         dead = merged[(merged["stock_qty"] > 0) & (merged["units"] == 0)].copy()
@@ -229,8 +240,11 @@ class HisaabAgent:
         # Selling days = days the shop actually sold something.
         selling_days = int(clean["date"].nunique())
         sold = clean.groupby(["product", "city"]).agg(
-            units=("quantity", "sum"),
-            avg_price=("unit_price", "mean")).reset_index()
+            units=("quantity", "sum"), sales=("amount", "sum")).reset_index()
+        # Weighted price (sales / units), not a plain mean of row prices:
+        # a 1-unit row must not count as much as a 100-unit row.
+        sold["avg_price"] = sold.apply(
+            lambda r: r["sales"] / r["units"] if r["units"] else None, axis=1)
         merged = stock.merge(sold, on=["product", "city"], how="left")
         merged["units"] = merged["units"].fillna(0)
         merged["daily_rate"] = merged["units"] / selling_days
@@ -306,6 +320,47 @@ class HisaabAgent:
                              f"har din {inr(first['lost_per_day'])} ki sales jayegi.")
         return lines[:3]
 
+    # Extra honest insights: trend, average bill, city share, loss products.
+    def _insights(self, work, grand, by_city, by_product, by_month,
+                  abc_table):
+        insights = {}
+        bills = int(work["bill_no"].nunique()) if "bill_no" in work else 0
+        insights["bills"] = bills
+        insights["avg_bill"] = grand / bills if bills else None
+        if len(by_city) and grand:
+            top_city = by_city.loc[by_city["sales"].idxmax()]
+            insights["top_city"] = str(top_city["city"])
+            insights["top_city_share_pct"] = 100 * float(
+                top_city["sales"]) / grand
+        if len(by_product):
+            bottom = by_product.loc[by_product["sales"].idxmin()]
+            insights["bottom_product"] = str(bottom["product"])
+            insights["bottom_product_sales"] = float(bottom["sales"])
+        # Month-on-month trend from the last two months that have sales.
+        insights["trend_pct"] = None
+        if by_month is not None and len(by_month) >= 2:
+            ordered = by_month.sort_values("month")
+            prev, last = ordered.iloc[-2], ordered.iloc[-1]
+            if float(prev["sales"]):
+                insights["trend_pct"] = 100 * (
+                    float(last["sales"]) - float(prev["sales"])
+                ) / float(prev["sales"])
+                insights["trend_from"] = str(prev["month"])
+                insights["trend_to"] = str(last["month"])
+        # Products sold at a loss — the owner must see these by name.
+        insights["loss_products"] = []
+        if abc_table is not None:
+            losses = abc_table[abc_table["profit"] < 0].sort_values("profit")
+            insights["loss_products"] = [
+                {"product": str(r["product"]), "profit": float(r["profit"]),
+                 "sales": float(r["sales"])}
+                for _, r in losses.iterrows()]
+            if len(abc_table):
+                top = abc_table.iloc[0]
+                insights["top_profit_product"] = str(top["product"])
+                insights["top_profit"] = float(top["profit"])
+        return insights
+
     # Run the whole analysis. clean = Safai's cleaned dataframe.
     # stock = the Stock sheet (raw, as read from the file) or None.
     def analyse(self, clean, stock=None):
@@ -317,15 +372,27 @@ class HisaabAgent:
         clean_stock = _clean_stock(stock) if stock is not None else None
         # Profit and margin. Without cost price there is no profit, no ABC.
         has_cost = "cost_price" in work.columns and work["cost_price"].notna().any()
+        # Profit is only honest on rows where quantity AND cost are known.
+        # Margin divides by those rows' sales only, and coverage says how
+        # much of the sales the profit number actually covers.
+        profit_coverage_pct = 0.0
+        sales_with_cost = 0.0
         if has_cost:
-            abc_table, abc_summary, total_profit = self._abc(work)
-            total_cost = float((work["quantity"] * work["cost_price"]).sum())
-            margin_pct = 100 * total_profit / grand if grand else 0
+            known = work[work["quantity"].notna()
+                         & work["cost_price"].notna()].copy()
+            sales_with_cost = float(known["amount"].sum())
+            profit_coverage_pct = (100 * sales_with_cost / grand
+                                   if grand else 0.0)
+            abc_table, abc_summary, total_profit = self._abc(known)
+            total_cost = float((known["quantity"]
+                                * known["cost_price"]).sum())
+            margin_pct = (100 * total_profit / sales_with_cost
+                          if sales_with_cost else 0)
             margin_by_product = abc_table[["product", "sales", "profit", "units",
                                            "bills"]].copy()
             margin_by_product["margin_pct"] = (100 * margin_by_product["profit"]
                                                / margin_by_product["sales"])
-            margin_by_city = work.groupby("city").agg(
+            margin_by_city = known.groupby("city").agg(
                 sales=("amount", "sum"), profit=("profit_row", "sum")).reset_index()
             margin_by_city["margin_pct"] = (100 * margin_by_city["profit"]
                                             / margin_by_city["sales"])
@@ -364,6 +431,10 @@ class HisaabAgent:
             "selling_days": int(work["date"].nunique()),
             "lead_time_days": self.lead_time_days,
             "decision_lines": decision_lines,
+            "profit_coverage_pct": profit_coverage_pct,
+            "sales_with_cost": sales_with_cost,
+            "insights": self._insights(work, grand, by_city, by_product,
+                                       by_month, abc_table),
             "charts": charts,
             "captions": captions,
         }

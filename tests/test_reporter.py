@@ -99,7 +99,7 @@ def test_summaries_both_languages():
     result = BataoAgent(use_llm=False).report(clean_result, analysis, check)
     hindi, english = result["summary_hindi"], result["summary_english"]
     assert hindi and english, "one of the summaries is empty"
-    for number in ["₹2,51,824", "₹37,138", "₹28,803", "₹8,681"]:
+    for number in ["₹2,51,824", "₹37,138", "₹29,903", "₹8,681"]:
         assert number in hindi, f"Hindi summary misses {number}"
         assert number in english, f"English summary misses {number}"
     # Both end with the decision lines, then the final-decision line.
