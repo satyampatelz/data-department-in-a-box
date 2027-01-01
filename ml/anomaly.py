@@ -25,24 +25,28 @@ MIN_DAYS_ISOLATION_FOREST = 90
 
 
 def _weekday_stats(series):
-    # For each day, the mean and std of the same weekday, without that day.
-    # Zero days count: a product that sells once a week has mostly zero
-    # days, so a zero day is normal and must not look like a drop. Leave
-    # one-out: a day must not set its own expected value. If one weekday
-    # has too few days to judge (under 5), fall back to all days of that
-    # series — a rough average is better than no expected value at all,
-    # and the flag still needs a big rupee impact on top of the z-score.
+    # For each day, mean/std of the same weekday without that day
+    # (leave-one-out), computed from group sums — same numbers as the
+    # old row-by-row version, without re-filtering the frame per day.
+    values = np.asarray(series.values, dtype=float)
+    dow = np.asarray(series.index.day_of_week)
+    pooled = (float(values.mean()), float(values.std(ddof=1))) \
+        if len(values) >= 5 else (None, None)
     out = {}
-    days = pd.DataFrame({"value": series.values}, index=series.index)
-    days["dow"] = days.index.day_of_week
-    pooled = (float(days["value"].mean()),
-              float(days["value"].std())) if len(days) >= 5 else (None, None)
-    for day, row in days.iterrows():
-        same = days[(days["dow"] == row["dow"]) & (days.index != day)]["value"]
-        if len(same) >= 5:
-            out[day] = (float(same.mean()), float(same.std()))
-        else:
-            out[day] = pooled
+    for d in range(7):
+        mask = dow == d
+        group = values[mask]
+        n = len(group)
+        if n - 1 < 5:
+            for day in series.index[mask]:
+                out[day] = pooled
+            continue
+        total, total_sq = group.sum(), float((group ** 2).sum())
+        for day, value in zip(series.index[mask], group):
+            rest_n = n - 1
+            mean = (total - value) / rest_n
+            var = ((total_sq - value ** 2) - rest_n * mean ** 2) / (rest_n - 1)
+            out[day] = (float(mean), float(np.sqrt(max(var, 0.0))))
     return out
 
 

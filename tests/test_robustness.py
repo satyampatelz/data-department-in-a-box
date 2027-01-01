@@ -88,6 +88,20 @@ def test_price_change_detected_with_counts():
     assert abs(changes[0]["change_pct"] - 10) < 0.1
 
 
+
+
+def test_corrupt_excel_plain_message():
+    with tempfile.NamedTemporaryFile("wb", suffix=".xlsx",
+                                     delete=False) as f:
+        f.write(b"not excel at all" * 50)
+        path = f.name
+    try:
+        read_file(path)
+        raise AssertionError("corrupt file was read")
+    except ValueError as error:
+        assert "kharab" in str(error), error
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for test in tests:

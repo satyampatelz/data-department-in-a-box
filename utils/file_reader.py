@@ -72,14 +72,21 @@ def read_file(path):
                 last_error = e
         raise ValueError(f"File cannot be read with any encoding: {last_error}")
     if ext == ".tsv":
-        df = pd.read_csv(path, sep="\t", encoding="utf-8", dtype=str,
-                         keep_default_na=False)
+        try:
+            df = pd.read_csv(path, sep="\t", encoding="utf-8", dtype=str,
+                             keep_default_na=False)
+        except Exception:
+            raise ValueError("Ye file padh nahi sakta — sahi TSV/CSV do.")
         df = _dedupe_columns(df)
         return {"file_type": ext, "sheets": {"Sheet1": df},
                 "main_sheet": "Sheet1", "main": df}
     # Excel: read ALL sheets. The sheet with the most data rows is the main sales sheet.
     engine = "openpyxl" if ext == ".xlsx" else "xlrd"
-    xls = pd.ExcelFile(path, engine=engine)
+    try:
+        xls = pd.ExcelFile(path, engine=engine)
+    except Exception:
+        raise ValueError("Ye Excel file khul nahi rahi — file kharab ho "
+                         "sakti hai. Sahi .xlsx ya CSV file do.")
     sheets = {}
     for name in xls.sheet_names:
         sheets[name] = _dedupe_columns(pd.read_excel(

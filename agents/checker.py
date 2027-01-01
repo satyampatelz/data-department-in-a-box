@@ -164,17 +164,20 @@ class SawaalAgent:
         raw_work = raw.rename(columns={c: r for c, r in column_map.items() if r})
         # Build the raw lookup: bill_no + merged product + amount.
         raw_keys = {}
-        for _, row in raw_work.iterrows():
-            label = re.sub(r"[^\w\s]", "", str(row.get("product", "")).strip().lower())
+        products = raw_work.get("product", [""] * len(raw_work))
+        amounts = raw_work.get("amount", [None] * len(raw_work))
+        bills = raw_work.get("bill_no", [""] * len(raw_work))
+        for raw_product, raw_amount, raw_bill in zip(products, amounts, bills):
+            label = re.sub(r"[^\w\s]", "", str(raw_product).strip().lower())
             label = " ".join(label.split())
             if label in TOTAL_LABELS:
                 continue  # the Total row is not a sale
-            amount, _note = clean_number(row.get("amount"))
+            amount, _note = clean_number(raw_amount)
             if amount is None:
                 continue  # no-amount rows never reached the cleaned file
-            product = str(row.get("product", "")).strip()
+            product = str(raw_product).strip()
             product = mapping["product"].get(product, product) or "Unknown"
-            key = (str(row.get("bill_no", "")).strip(), product, round(amount, 2))
+            key = (str(raw_bill).strip(), product, round(amount, 2))
             raw_keys[key] = raw_keys.get(key, 0) + 1
         # Pick 10 cleaned rows at random. Seeded, so always the same 10.
         rng = random.Random(42)
@@ -194,21 +197,18 @@ class SawaalAgent:
 
     # amount should equal qty x unit_price. List the rows that disagree.
     def _amount_price_mismatches(self, cleaned):
-        bad = []
         if "quantity" not in cleaned.columns or "unit_price" not in cleaned.columns:
-            return bad
-        for _, row in cleaned.iterrows():
-            qty, price, amount = row["quantity"], row["unit_price"], row["amount"]
-            if qty is None or price is None or amount is None:
-                continue
-            if pd.isna(qty) or pd.isna(price) or pd.isna(amount):
-                continue
-            expected = float(qty) * float(price)
-            if expected and abs(float(amount) - expected) > 0.01 * abs(expected):
-                bad.append({"bill_no": row.get("bill_no"), "product": row["product"],
-                            "amount": float(amount), "expected": expected,
-                            "difference": float(amount) - expected})
-        return bad
+            return []
+        work = cleaned.dropna(subset=["quantity", "unit_price", "amount"]).copy()
+        work["expected"] = work["quantity"] * work["unit_price"]
+        bad = work[(work["expected"] != 0)
+                   & ((work["amount"] - work["expected"]).abs()
+                      > 0.01 * work["expected"].abs())]
+        return [{"bill_no": row.get("bill_no"), "product": row["product"],
+                 "amount": float(row["amount"]),
+                 "expected": float(row["expected"]),
+                 "difference": float(row["amount"] - row["expected"])}
+                for _, row in bad.iterrows()]
 
     # Recompute the ABC A-group from scratch: profit per product, ranked.
     def _abc_claim(self, rebuilt):

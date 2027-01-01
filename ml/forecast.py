@@ -242,15 +242,21 @@ def _pick_method(series, holdout_days):
     if n >= 60:
         candidates.append("lightgbm")
         candidates.append("ets")
-    scores = {}
-    for method in candidates:
+    # Candidates are independent; run them side by side so the owner
+    # is not staring at a spinner. Same scores, same winner.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _score(method):
         try:
             pred, actual = _holdout_score(series, holdout_days, method)
             mape, mae = _mape_mae(actual, pred)
-            scores[method] = {"mape": mape, "mae": mae, "pred": pred,
-                              "actual": actual}
+            return method, {"mape": mape, "mae": mae, "pred": pred,
+                            "actual": actual}
         except Exception as error:
-            scores[method] = {"error": str(error)}
+            return method, {"error": str(error)}
+
+    with ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+        scores = dict(pool.map(_score, candidates))
     good = {m: s for m, s in scores.items() if "mape" in s and s["mape"] is not None}
     if not good:
         return "seasonal_naive", scores, None
@@ -398,7 +404,7 @@ def forecast_product_units(clean, product, city, horizon_days=31):
 def forecast_top_products(clean, analysis, per_city=5, horizon_days=31):
     # The top 5 products of each city, forecast in units. One line each:
     # how much to order next month, and how wrong the forecast was last time.
-    out = []
+    jobs = []
     totals = analysis["product_totals"]
     for city in sorted(clean["city"].unique()):
         top = (totals.merge(clean[clean["city"] == city]
@@ -407,9 +413,13 @@ def forecast_top_products(clean, analysis, per_city=5, horizon_days=31):
                             left_on="product", right_index=True)
                .sort_values("city_sales", ascending=False).head(per_city))
         for product in top["product"]:
-            out.append(forecast_product_units(clean, product, city,
-                                              horizon_days))
-    return out
+            jobs.append((product, city))
+    # Each product forecast is independent — run them side by side.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(
+            lambda job: forecast_product_units(clean, job[0], job[1],
+                                               horizon_days), jobs))
 
 
 # Run the forecast on a file from the command line.
